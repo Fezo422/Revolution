@@ -31,18 +31,18 @@ Everything is saved to the browser's `localStorage` — no account, no backend, 
 
 ## Features (v1)
 
-- Add modules with an optional target mark
-- Add assessments per module: title, type, due date, weight, status
-- Dashboard grouped by urgency: overdue / due today / this week / later
-- Mark calculator: current average + what you need on remaining work to hit your target
+ Add modules with an optional target mark
+ Add assessments per module: title, type, due date, weight, status
+ Dashboard grouped by urgency: overdue / due today / this week / later
+ Mark calculator: current average + what you need on remaining work to hit your target
 
 ## Roadmap ideas
 
-- Multi-device sync (would need a lightweight backend, e.g. Supabase)
-- Push/email reminders
-- .ics calendar export
-- Editing an assessment's title/date/weight after creation
-- PWA support ("Add to Home Screen")
+ Multi-device sync (would need a lightweight backend, e.g. Supabase)
+Push/email reminders
+ics calendar export
+Editing an assessment's title/date/weight after creation
+PWA support ("Add to Home Screen")
 
 ## Tech stack
 
