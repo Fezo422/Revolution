@@ -20,6 +20,7 @@ import {
   Sparkles,
   ListChecks,
   Edit,
+  Info,
 } from "lucide-react";
 import { addFile, getAllFiles, deleteFile } from "./db.js";
 
@@ -711,8 +712,7 @@ export default function App() {
   const [hasSeenWelcome, setHasSeenWelcome] = useState(false);
   const [author, setAuthor] = useState({ name: "Olebogeng Philani", role: "", email: "", website: "", github: "" });
   const [showAuthorModal, setShowAuthorModal] = useState(false);
-  const [saveError, setSaveError] = useState(false);
-
+  const [showInfoModal, setShowInfoModal] = useState(false);
   // load from localStorage on first mount
   useEffect(() => {
     try {
@@ -849,6 +849,17 @@ export default function App() {
     <div className="ap-root">
       <style>{STYLES}</style>
       <div className="ap-shell">
+        {(view === "dashboard" || view === "library" || view === "study" || view === "plan" || view === "welcome") && (
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginBottom: 16 }}>
+            <button
+              className="ap-iconbtn ghost"
+              onClick={() => setShowInfoModal(true)}
+              style={{ padding: "8px 11px", fontSize: 13 }}
+            >
+              <Info size={14} /> App info
+            </button>
+          </div>
+        )}
         {(view === "dashboard" || view === "library" || view === "study" || view === "plan") && (
           <div className="ap-nav">
             <button
@@ -1021,17 +1032,22 @@ export default function App() {
             }}
           />
         )}
+        {showInfoModal && (
+          <AppInfoModal
+            author={author}
+            modules={modules}
+            assessments={assessments}
+            flashcards={flashcards}
+            onClose={() => setShowInfoModal(false)}
+            onEditAuthor={() => {
+              setShowInfoModal(false);
+              setShowAuthorModal(true);
+            }}
+          />
+        )}
       </div>
     </div>
   );
-}
-
-function timeGreeting() {
-  const hour = new Date().getHours();
-  if (hour < 5) return "Still up?";
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
 }
 
 function heroStatus({ overdueCount, todayCount, hasModules }) {
@@ -2080,6 +2096,68 @@ function AuthorModal({ author, onClose, onSave }) {
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  );
+}
+
+function AppInfoModal({ author, modules, assessments, flashcards, onClose, onEditAuthor }) {
+  const moduleCount = modules.length;
+  const assessmentCount = assessments.length;
+  const libraryCount = flashcards.length;
+  const markedCount = assessments.filter((a) => a.status === "marked").length;
+  const overdueCount = assessments.filter((a) => urgencyOf(a) === "overdue").length;
+
+  return (
+    <div className="ap-modal-backdrop" onClick={onClose}>
+      <div className="ap-modal" onClick={(e) => e.stopPropagation()}>
+        <button className="ap-modal-close" onClick={onClose} aria-label="Close">
+          <X size={18} />
+        </button>
+        <p className="ap-eyebrow">About</p>
+        <h1 className="ap-title" style={{ marginBottom: 14 }}>Deadline Dojo</h1>
+        <p style={{ marginBottom: 16, color: "var(--ink-soft)", lineHeight: 1.75 }}>
+          A student-first assignment planner with deadline urgency tracking, assessment progress, and study tools built for South African modules.
+        </p>
+        <div style={{ display: "grid", gap: 10, marginBottom: 18 }}>
+          <div className="ap-card" style={{ padding: 12 }}>
+            <p className="ap-card-title" style={{ margin: 0, fontSize: 15 }}>Modules</p>
+            <p className="ap-card-sub">{moduleCount} added</p>
+          </div>
+          <div className="ap-card" style={{ padding: 12 }}>
+            <p className="ap-card-title" style={{ margin: 0, fontSize: 15 }}>Assessments</p>
+            <p className="ap-card-sub">{assessmentCount} total • {markedCount} marked • {overdueCount} overdue</p>
+          </div>
+          <div className="ap-card" style={{ padding: 12 }}>
+            <p className="ap-card-title" style={{ margin: 0, fontSize: 15 }}>Flashcards</p>
+            <p className="ap-card-sub">{libraryCount} cards in the study deck</p>
+          </div>
+        </div>
+        <div className="ap-card" style={{ padding: 14, marginBottom: 14 }}>
+          <p className="ap-card-title" style={{ margin: 0, fontSize: 15 }}>Built by</p>
+          <p className="ap-card-sub" style={{ margin: "6px 0 0" }}>
+            {author?.name ? author.name : "Your name here"}
+            {author?.role ? ` — ${author.role}` : ""}
+          </p>
+          {author?.website ? (
+            <a href={author.website} target="_blank" rel="noreferrer" style={{ color: "var(--dusk)", display: "block", marginTop: 6 }}>
+              {author.website}
+            </a>
+          ) : null}
+          {author?.github ? (
+            <a href={author.github} target="_blank" rel="noreferrer" style={{ color: "var(--dusk)", display: "block", marginTop: 6 }}>
+              {author.github}
+            </a>
+          ) : null}
+        </div>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <button className="ap-iconbtn" onClick={onEditAuthor}>
+            <Edit size={16} /> Edit credits
+          </button>
+          <button className="ap-iconbtn ghost" onClick={onClose}>
+            Close
+          </button>
+        </div>
       </div>
     </div>
   );
