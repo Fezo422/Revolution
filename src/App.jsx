@@ -697,6 +697,7 @@ function fmtDate(dateStr) {
 
 const STORAGE_KEY = "deadline-dojo-planner-data";
 const WELCOME_KEY = "deadline-dojo-welcome-seen";
+const AUTHOR_KEY = "deadline-dojo-author";
 
 export default function App() {
   const [modules, setModules] = useState([]);
@@ -708,6 +709,8 @@ export default function App() {
   const [editingModule, setEditingModule] = useState(null);
   const [editingAssessment, setEditingAssessment] = useState(null);
   const [hasSeenWelcome, setHasSeenWelcome] = useState(false);
+  const [author, setAuthor] = useState({ name: "Olebogeng Philani", role: "", email: "", website: "", github: "" });
+  const [showAuthorModal, setShowAuthorModal] = useState(false);
   const [saveError, setSaveError] = useState(false);
 
   // load from localStorage on first mount
@@ -719,6 +722,14 @@ export default function App() {
         setModules(parsed.modules || []);
         setAssessments(parsed.assessments || []);
         setFlashcards(parsed.flashcards || []);
+      }
+      const rawAuthor = localStorage.getItem(AUTHOR_KEY);
+      if (rawAuthor) {
+        try {
+          setAuthor(JSON.parse(rawAuthor));
+        } catch (e) {
+          // ignore malformed
+        }
       }
       const welcomeSeen = localStorage.getItem(WELCOME_KEY) === "true";
       setHasSeenWelcome(welcomeSeen);
@@ -741,6 +752,15 @@ export default function App() {
       setSaveError(true);
     }
   }, [modules, assessments, flashcards, loaded]);
+
+  // persist author details separately
+  useEffect(() => {
+    try {
+      localStorage.setItem(AUTHOR_KEY, JSON.stringify(author));
+    } catch (e) {
+      // ignore
+    }
+  }, [author]);
 
   const moduleMap = useMemo(() => {
     const m = {};
@@ -961,6 +981,45 @@ export default function App() {
           <p style={{ fontSize: 12, color: "#b6503c", marginTop: 16 }}>
             Couldn't save your changes right now. They may not persist. Try again in a moment.
           </p>
+        )}
+        <div style={{ marginTop: 18, textAlign: "center", color: "var(--ink-soft)", fontSize: 13 }}>
+          {author?.name ? (
+            <span>
+              Made by <strong style={{ color: "var(--ink)" }}>{author.name}</strong>
+              {author.role ? <span> • {author.role}</span> : null}
+              <button
+                className="ap-iconbtn ghost"
+                onClick={() => setShowAuthorModal(true)}
+                style={{ marginLeft: 10, padding: "6px 8px", fontSize: 12 }}
+              >
+                Edit
+              </button>
+              {author.github ? (
+                <a href={author.github} target="_blank" rel="noreferrer" style={{ color: "var(--dusk)", marginLeft: 10 }}>
+                  GitHub
+                </a>
+              ) : null}
+              {author.website ? (
+                <a href={author.website} target="_blank" rel="noreferrer" style={{ color: "var(--dusk)", marginLeft: 8 }}>
+                  Website
+                </a>
+              ) : null}
+            </span>
+          ) : (
+            <button className="ap-iconbtn" onClick={() => setShowAuthorModal(true)}>
+              <Plus size={14} /> Add credits
+            </button>
+          )}
+        </div>
+        {showAuthorModal && (
+          <AuthorModal
+            author={author}
+            onClose={() => setShowAuthorModal(false)}
+            onSave={(a) => {
+              setAuthor(a);
+              setShowAuthorModal(false);
+            }}
+          />
         )}
       </div>
     </div>
@@ -1956,6 +2015,71 @@ function FilePreviewModal({ file, onClose }) {
             </a>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+function AuthorModal({ author, onClose, onSave }) {
+  const [name, setName] = useState(author?.name || "");
+  const [role, setRole] = useState(author?.role || "");
+  const [email, setEmail] = useState(author?.email || "");
+  const [website, setWebsite] = useState(author?.website || "");
+  const [github, setGithub] = useState(author?.github || "");
+
+  useEffect(() => {
+    setName(author?.name || "");
+    setRole(author?.role || "");
+    setEmail(author?.email || "");
+    setWebsite(author?.website || "");
+    setGithub(author?.github || "");
+  }, [author]);
+
+  function submit(e) {
+    e.preventDefault();
+    onSave({ name: name.trim(), role: role.trim(), email: email.trim(), website: website.trim(), github: github.trim() });
+  }
+
+  return (
+    <div className="ap-modal-backdrop" onClick={onClose}>
+      <div className="ap-modal" onClick={(e) => e.stopPropagation()}>
+        <button className="ap-modal-close" onClick={onClose} aria-label="Close">
+          <X size={18} />
+        </button>
+        <p className="ap-eyebrow">Credits</p>
+        <h1 className="ap-title" style={{ marginBottom: 12 }}>Author</h1>
+        <form onSubmit={submit}>
+          <div className="ap-field">
+            <label>Name</label>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" />
+          </div>
+          <div className="ap-field">
+            <label>Role</label>
+            <input value={role} onChange={(e) => setRole(e.target.value)} placeholder="e.g. Developer" />
+          </div>
+          <div className="ap-field">
+            <label>Email (optional)</label>
+            <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+          </div>
+          <div className="ap-row">
+            <div className="ap-field">
+              <label>Website (optional)</label>
+              <input value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://..." />
+            </div>
+            <div className="ap-field">
+              <label>GitHub (optional)</label>
+              <input value={github} onChange={(e) => setGithub(e.target.value)} placeholder="https://github.com/you" />
+            </div>
+          </div>
+          <div style={{ marginTop: 12, display: "flex", gap: 8 }}>
+            <button className="ap-iconbtn" type="submit">
+              <Check size={16} /> Save
+            </button>
+            <button className="ap-iconbtn ghost" type="button" onClick={onClose} style={{ marginLeft: 6 }}>
+              Cancel
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );
