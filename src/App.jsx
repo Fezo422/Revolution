@@ -13,7 +13,6 @@ import {
   File as FileIcon,
   X,
   Download,
-  Library as LibraryIcon,
   LayoutDashboard,
   Layers,
   RotateCcw,
@@ -21,27 +20,34 @@ import {
   ListChecks,
   Edit,
   Info,
+  BookOpen,
+  Brain,
+  Network,
+  Video,
+  Headphones,
+  CircleHelp,
 } from "lucide-react";
-import { addFile, getAllFiles, deleteFile, replaceAllFiles } from "./db.js";
+import { addFiles, getAllFiles, getFilesByModule, deleteFile, deleteFilesByModule, replaceAllFiles } from "./db.js";
+import { generateStudyMaterial, getStudyBackendStatus } from "./studyApi.js";
 
 const FONT_IMPORT = `@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');`;
 
 const STYLES = `
 ${FONT_IMPORT}
 :root{
-  --ink:#f3f5ff;
-  --ink-soft:#bac9e3;
-  --paper:#08112f;
-  --panel:#111f48;
-  --line:#384e7a;
-  --dusk:#8ec9ff;
-  --dusk-soft:#5f8eff;
-  --gold:#ffd27f;
-  --gold-soft:#735321;
-  --sage:#7fd8c4;
-  --sage-soft:#2e5b51;
-  --brick:#ff8ca1;
-  --brick-soft:#5a3141;
+  --ink:#282536;
+  --ink-soft:#686576;
+  --paper:#f8f7fb;
+  --panel:#ffffff;
+  --line:#e4e1eb;
+  --dusk:#6457b8;
+  --dusk-soft:#796bd0;
+  --gold:#f2c56b;
+  --gold-soft:#fff0cd;
+  --sage:#438e78;
+  --sage-soft:#e0f2eb;
+  --brick:#c95f70;
+  --brick-soft:#f9e3e7;
 }
 .ap-root{
   font-family:'IBM Plex Sans', sans-serif;
@@ -51,7 +57,7 @@ ${FONT_IMPORT}
   padding:0;
 }
 .ap-shell{
-  max-width:640px;
+  max-width:1080px;
   margin:0 auto;
   padding:20px 16px 60px;
 }
@@ -324,6 +330,170 @@ ${FONT_IMPORT}
 .ap-nav-btn.active{
   background:var(--dusk);
   color:#fff;
+}
+.ap-notebook-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(240px,1fr));
+  gap:14px;
+}
+.ap-notebook-layout{
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:20px;
+}
+@media(min-width:900px){
+  .ap-notebook-layout{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:30px;}
+}
+.ap-notebook-card{
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:14px;
+  padding:18px;
+  text-align:left;
+  color:var(--ink);
+  cursor:pointer;
+  transition:border-color .15s,transform .15s,box-shadow .15s;
+}
+.ap-notebook-card:hover{
+  border-color:var(--dusk);
+  transform:translateY(-2px);
+  box-shadow:0 8px 24px rgba(48,39,94,.08);
+}
+.ap-study-mode-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(205px,1fr));
+  gap:10px;
+}
+.ap-study-mode{
+  min-height:126px;
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:8px;
+  padding:14px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:var(--panel);
+  color:var(--ink);
+  text-align:left;
+  cursor:pointer;
+  transition:border-color .15s,background .15s;
+}
+.ap-study-mode:hover,.ap-study-mode.selected{
+  border-color:var(--dusk);
+  background:#f6f4ff;
+}
+.ap-study-mode.selected{box-shadow:0 0 0 1px var(--dusk);}
+.ap-study-mode-top{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  width:100%;
+  color:var(--dusk);
+}
+.ap-source-row{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:11px 12px;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:var(--panel);
+}
+.ap-source-row input{accent-color:var(--dusk);}
+.ap-soft-note{
+  padding:13px 15px;
+  border:1px solid #ded9fa;
+  border-radius:11px;
+  background:#f6f4ff;
+  color:#524a78;
+  font-size:13px;
+  line-height:1.55;
+}
+.ap-generation-status{
+  display:flex;
+  align-items:center;
+  gap:9px;
+  color:var(--ink-soft);
+  font-size:13px;
+  margin-top:12px;
+}
+.ap-spin{animation:apSpin 1s linear infinite;}
+@keyframes apSpin{to{transform:rotate(360deg);}}
+.ap-generated-result{
+  margin-top:20px;
+  padding:18px;
+  border:1px solid var(--line);
+  border-radius:14px;
+  background:var(--panel);
+}
+.ap-result-meta{
+  color:var(--ink-soft);
+  font-size:12px;
+  margin-top:14px;
+  padding-top:10px;
+  border-top:1px solid var(--line);
+}
+.ap-infographic-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+  gap:10px;
+  margin:16px 0;
+}
+.ap-infographic-fact{
+  padding:14px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:linear-gradient(145deg,#fff,#f4f1ff);
+}
+.ap-mindmap-branches{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+  gap:12px;
+  margin-top:18px;
+}
+.ap-mindmap-branch{
+  padding:14px;
+  border:1px solid #dcd7f0;
+  border-radius:12px;
+  background:#f8f6ff;
+}
+.ap-video-stage{
+  min-height:210px;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  padding:24px;
+  margin:14px 0;
+  border-radius:14px;
+  color:#fff;
+  background:linear-gradient(135deg,#51449f,#8173d0);
+}
+.ap-video-controls,.ap-flashcard-controls{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:10px;
+  margin-top:12px;
+}
+.ap-generated-flashcard{
+  min-height:150px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:22px;
+  border:1px solid var(--line);
+  border-radius:14px;
+  background:#f8f6ff;
+  text-align:center;
+  cursor:pointer;
+}
+@media(max-width:600px){
+  .ap-shell{padding:14px 12px 40px;}
+  .ap-nav{gap:2px;}
+  .ap-nav-btn{padding:9px 5px;font-size:12px;}
+  .ap-study-mode-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .ap-row{flex-direction:column;gap:0;}
 }
 
 .ap-dropzone{
@@ -732,9 +902,8 @@ function fmtDate(dateStr) {
 
 const STORAGE_KEY = "deadline-dojo-planner-data";
 const WELCOME_KEY = "deadline-dojo-welcome-seen";
-const AUTHOR_KEY = "deadline-dojo-author";
 const BACKUP_FORMAT = "deadline-dojo-backup";
-const BACKUP_VERSION = 2;
+const BACKUP_VERSION = 3;
 
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -759,7 +928,7 @@ function dataUrlToBlob(dataUrl) {
 }
 
 function validateBackup(backup) {
-  if (!isRecord(backup) || backup.format !== BACKUP_FORMAT || ![1, BACKUP_VERSION].includes(backup.version)) {
+  if (!isRecord(backup) || backup.format !== BACKUP_FORMAT || ![1, 2, BACKUP_VERSION].includes(backup.version)) {
     throw new Error("This isn't a supported Deadline Dojo backup.");
   }
   const data = backup.data;
@@ -771,8 +940,8 @@ function validateBackup(backup) {
     !Array.isArray(data.flashcards) ||
     !Array.isArray(quizzes) ||
     !Array.isArray(data.files) ||
-    !isRecord(data.author) ||
-    !Object.values(data.author).every((value) => typeof value === "string")
+    (backup.version < 3 &&
+      (!isRecord(data.author) || !Object.values(data.author).every((value) => typeof value === "string")))
   ) {
     throw new Error("This backup is missing required data.");
   }
@@ -952,13 +1121,12 @@ export default function App() {
   const [quizzes, setQuizzes] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [saveError, setSaveError] = useState(false);
-  const [view, setView] = useState("dashboard"); // dashboard | library | study | module | addModule | addAssessment | welcome
+  const [view, setView] = useState("library"); // dashboard | library | notebook | study | module | addModule | addAssessment | welcome
   const [selectedModuleId, setSelectedModuleId] = useState(null);
+  const [moduleReturnView, setModuleReturnView] = useState("dashboard");
   const [editingModule, setEditingModule] = useState(null);
   const [editingAssessment, setEditingAssessment] = useState(null);
   const [hasSeenWelcome, setHasSeenWelcome] = useState(false);
-  const [author, setAuthor] = useState({ name: "Olebogeng Philani", role: "", email: "", website: "", github: "" });
-  const [showAuthorModal, setShowAuthorModal] = useState(false);
   const [showInfoModal, setShowInfoModal] = useState(false);
   const [showDataTools, setShowDataTools] = useState(false);
   // load from localStorage on first mount
@@ -971,14 +1139,6 @@ export default function App() {
         setAssessments(parsed.assessments || []);
         setFlashcards(parsed.flashcards || []);
         setQuizzes(Array.isArray(parsed.quizzes) ? parsed.quizzes : []);
-      }
-      const rawAuthor = localStorage.getItem(AUTHOR_KEY);
-      if (rawAuthor) {
-        try {
-          setAuthor(JSON.parse(rawAuthor));
-        } catch (e) {
-          // ignore malformed
-        }
       }
       const welcomeSeen = localStorage.getItem(WELCOME_KEY) === "true";
       setHasSeenWelcome(welcomeSeen);
@@ -1002,15 +1162,6 @@ export default function App() {
     }
   }, [modules, assessments, flashcards, quizzes, loaded]);
 
-  // persist author details separately
-  useEffect(() => {
-    try {
-      localStorage.setItem(AUTHOR_KEY, JSON.stringify(author));
-    } catch (e) {
-      // ignore
-    }
-  }, [author]);
-
   const moduleMap = useMemo(() => {
     const m = {};
     modules.forEach((mod) => (m[mod.id] = mod));
@@ -1019,21 +1170,27 @@ export default function App() {
 
   function addModule(mod) {
     setModules((prev) => [...prev, { id: uid(), ...mod }]);
-    setView("dashboard");
+    setView(moduleReturnView);
   }
 
   function saveModule(mod) {
     if (editingModule) {
       setModules((prev) => prev.map((m) => (m.id === editingModule.id ? { ...m, ...mod } : m)));
       setEditingModule(null);
-      setView("module");
+      setView(moduleReturnView);
       return;
     }
     addModule(mod);
   }
 
-  function deleteModule(id) {
-    if (!window.confirm("Delete this module and all its assessments and quizzes?")) return;
+  async function deleteModule(id) {
+    if (!window.confirm("Delete this notebook, its assessments, quizzes, and all uploaded source files? This cannot be undone.")) return;
+    try {
+      await deleteFilesByModule(id);
+    } catch {
+      window.alert("Couldn't delete this notebook's source files. The notebook was not deleted.");
+      return;
+    }
     setModules((prev) => prev.filter((m) => m.id !== id));
     setAssessments((prev) => prev.filter((a) => a.moduleId !== id));
     setQuizzes((prev) => prev.filter((quiz) => quiz.moduleId !== id));
@@ -1095,20 +1252,16 @@ export default function App() {
   async function restoreBackup(data) {
     const previousStorage = {
       [STORAGE_KEY]: localStorage.getItem(STORAGE_KEY),
-      [AUTHOR_KEY]: localStorage.getItem(AUTHOR_KEY),
       [WELCOME_KEY]: localStorage.getItem(WELCOME_KEY),
     };
-    const previousFiles = await getAllFiles();
     const storedData = JSON.stringify({
       modules: data.modules,
       assessments: data.assessments,
       flashcards: data.flashcards,
       quizzes: data.quizzes,
     });
-    const storedAuthor = JSON.stringify(data.author);
     try {
       localStorage.setItem(STORAGE_KEY, storedData);
-      localStorage.setItem(AUTHOR_KEY, storedAuthor);
       localStorage.setItem(WELCOME_KEY, "true");
       await replaceAllFiles(data.files);
     } catch (error) {
@@ -1126,7 +1279,6 @@ export default function App() {
     setAssessments(data.assessments);
     setFlashcards(data.flashcards);
     setQuizzes(data.quizzes);
-    setAuthor(data.author);
     setHasSeenWelcome(true);
     setView("dashboard");
   }
@@ -1151,7 +1303,7 @@ export default function App() {
     <div className="ap-root">
       <style>{STYLES}</style>
       <div className="ap-shell">
-        {(view === "dashboard" || view === "library" || view === "study" || view === "plan" || view === "welcome") && (
+        {(view === "dashboard" || view === "library" || view === "notebook" || view === "study" || view === "plan" || view === "welcome") && (
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginBottom: 16 }}>
             <button
               className="ap-iconbtn ghost"
@@ -1172,16 +1324,16 @@ export default function App() {
         {(view === "dashboard" || view === "library" || view === "study" || view === "plan") && (
           <div className="ap-nav">
             <button
+              className={`ap-nav-btn ${view === "library" ? "active" : ""}`}
+              onClick={() => setView("library")}
+            >
+              <BookOpen size={15} /> Notebooks
+            </button>
+            <button
               className={`ap-nav-btn ${view === "dashboard" ? "active" : ""}`}
               onClick={() => setView("dashboard")}
             >
               <LayoutDashboard size={15} /> Dashboard
-            </button>
-            <button
-              className={`ap-nav-btn ${view === "library" ? "active" : ""}`}
-              onClick={() => setView("library")}
-            >
-              <LibraryIcon size={15} /> Library
             </button>
             <button
               className={`ap-nav-btn ${view === "study" ? "active" : ""}`}
@@ -1204,7 +1356,7 @@ export default function App() {
             onGetStarted={() => {
               localStorage.setItem(WELCOME_KEY, "true");
               setHasSeenWelcome(true);
-              setView("dashboard");
+              setView("library");
             }}
           />
         )}
@@ -1225,10 +1377,12 @@ export default function App() {
             onEditModule={(id) => {
               setSelectedModuleId(id);
               setEditingModule(moduleMap[id]);
+              setModuleReturnView("dashboard");
               setView("addModule");
             }}
             onAddModule={() => {
               setEditingModule(null);
+              setModuleReturnView("dashboard");
               setView("addModule");
             }}
             onQuickUpdate={updateAssessment}
@@ -1238,9 +1392,10 @@ export default function App() {
         {view === "addModule" && (
           <AddModuleForm
             existing={editingModule}
+            notebookMode={moduleReturnView === "library"}
             onCancel={() => {
               setEditingModule(null);
-              setView("dashboard");
+              setView(moduleReturnView);
             }}
             onSubmit={saveModule}
           />
@@ -1263,6 +1418,7 @@ export default function App() {
             onDeleteModule={() => deleteModule(selectedModuleId)}
             onEditModule={() => {
               setEditingModule(moduleMap[selectedModuleId]);
+              setModuleReturnView("module");
               setView("addModule");
             }}
             onEditAssessment={(assessment) => {
@@ -1284,7 +1440,34 @@ export default function App() {
           />
         )}
 
-        {view === "library" && <Library modules={modules} />}
+        {view === "library" && (
+          <Library
+            modules={modules}
+            onOpenNotebook={(id) => {
+              setSelectedModuleId(id);
+              setView("notebook");
+            }}
+            onAddNotebook={() => {
+              setEditingModule(null);
+              setModuleReturnView("library");
+              setView("addModule");
+            }}
+          />
+        )}
+
+        {view === "notebook" && selectedModuleId && moduleMap[selectedModuleId] && (
+          <NotebookWorkspace
+            module={moduleMap[selectedModuleId]}
+            onBack={() => setView("library")}
+            onEdit={() => {
+              setEditingModule(moduleMap[selectedModuleId]);
+              setModuleReturnView("notebook");
+              setView("addModule");
+            }}
+            onOpenStudy={() => setView("study")}
+            onOpenQuiz={() => setView("module")}
+          />
+        )}
 
         {view === "study" && (
           <Study
@@ -1305,57 +1488,13 @@ export default function App() {
             Couldn't save your changes right now. They may not persist. Try again in a moment.
           </p>
         )}
-        <div style={{ marginTop: 18, textAlign: "center", color: "var(--ink-soft)", fontSize: 13 }}>
-          {author?.name ? (
-            <span>
-              Made by <strong style={{ color: "var(--ink)" }}>{author.name}</strong>
-              {author.role ? <span> • {author.role}</span> : null}
-              <button
-                className="ap-iconbtn ghost"
-                onClick={() => setShowAuthorModal(true)}
-                style={{ marginLeft: 10, padding: "6px 8px", fontSize: 12 }}
-              >
-                Edit
-              </button>
-              {author.github ? (
-                <a href={author.github} target="_blank" rel="noreferrer" style={{ color: "var(--dusk)", marginLeft: 10 }}>
-                  GitHub
-                </a>
-              ) : null}
-              {author.website ? (
-                <a href={author.website} target="_blank" rel="noreferrer" style={{ color: "var(--dusk)", marginLeft: 8 }}>
-                  Website
-                </a>
-              ) : null}
-            </span>
-          ) : (
-            <button className="ap-iconbtn" onClick={() => setShowAuthorModal(true)}>
-              <Plus size={14} /> Add credits
-            </button>
-          )}
-        </div>
-        {showAuthorModal && (
-          <AuthorModal
-            author={author}
-            onClose={() => setShowAuthorModal(false)}
-            onSave={(a) => {
-              setAuthor(a);
-              setShowAuthorModal(false);
-            }}
-          />
-        )}
         {showInfoModal && (
           <AppInfoModal
-            author={author}
             modules={modules}
             assessments={assessments}
             flashcards={flashcards}
             quizzes={quizzes}
             onClose={() => setShowInfoModal(false)}
-            onEditAuthor={() => {
-              setShowInfoModal(false);
-              setShowAuthorModal(true);
-            }}
           />
         )}
         {showDataTools && (
@@ -1364,7 +1503,6 @@ export default function App() {
             assessments={assessments}
             flashcards={flashcards}
             quizzes={quizzes}
-            author={author}
             onClose={() => setShowDataTools(false)}
             onRestore={restoreBackup}
           />
@@ -1427,16 +1565,16 @@ function Welcome({ hasData, onGetStarted }) {
       <div className="ap-hero ap-fade" style={{ minHeight: 260 }}>
         <div className="ap-hero-inner" style={{ flexDirection: "column", alignItems: "flex-start", gap: 18 }}>
           <div>
-            <p className="ap-hero-eyebrow">Welcome to Deadline Dojo</p>
+            <p className="ap-hero-eyebrow">Welcome to your study workspace</p>
             <h1 className="ap-hero-title" style={{ maxWidth: 420 }}>
-              Stay on top of assignments, targets, and study plans.
+              One notebook for every course.
             </h1>
             <p className="ap-calc-sub" style={{ color: "rgba(255,255,255,0.88)", marginTop: 12, maxWidth: 420 }}>
-              Track modules, deadlines, grades, lecture notes, and spaced repetition study all in one place.
+              Gather course documents, pick a study format, and keep deadlines and grades organized alongside your sources.
             </p>
           </div>
           <button className="ap-iconbtn" onClick={onGetStarted} style={{ fontSize: 15 }}>
-            <Sparkles size={16} /> {hasData ? "Continue to your dashboard" : "Get started"}
+            <Sparkles size={16} /> {hasData ? "Open your notebooks" : "Create your first notebook"}
           </button>
         </div>
       </div>
@@ -1444,22 +1582,22 @@ function Welcome({ hasData, onGetStarted }) {
       <div className="ap-header" style={{ marginTop: 18 }}>
         <div>
           <p className="ap-eyebrow">Start strong</p>
-          <h1 className="ap-title">How Deadline Dojo helps</h1>
+          <h1 className="ap-title">Your study space, your way</h1>
         </div>
       </div>
 
       <div className="ap-stats" style={{ gap: 12 }}>
         <div className="ap-stat">
-          <span className="ap-stat-num">Modules</span>
-          <span className="ap-stat-label">Organise each course and target.</span>
+          <span className="ap-stat-num">Sources</span>
+          <span className="ap-stat-label">Keep course documents together by notebook.</span>
         </div>
         <div className="ap-stat">
-          <span className="ap-stat-num">Deadlines</span>
-          <span className="ap-stat-label">See overdue, today, and upcoming work.</span>
+          <span className="ap-stat-num">Study modes</span>
+          <span className="ap-stat-label">Choose notes, visuals, audio, quizzes, or cards.</span>
         </div>
         <div className="ap-stat">
           <span className="ap-stat-num">Study plan</span>
-          <span className="ap-stat-label">Focus on the most important work each day.</span>
+          <span className="ap-stat-label">Keep deadlines and weekly focus in view.</span>
         </div>
       </div>
     </div>
@@ -1712,7 +1850,7 @@ function ModuleGauge({ module, assessments, onClick, onEdit }) {
   );
 }
 
-function AddModuleForm({ existing, onCancel, onSubmit }) {
+function AddModuleForm({ existing, notebookMode, onCancel, onSubmit }) {
     const [name, setName] = useState(existing?.name || "");
     const [code, setCode] = useState(existing?.code || "");
     const [targetMark, setTargetMark] = useState(existing?.targetMark ?? "");
@@ -1734,13 +1872,15 @@ function AddModuleForm({ existing, onCancel, onSubmit }) {
       <button className="ap-back" onClick={onCancel}>
         <ChevronLeft size={18} /> Back
       </button>
-      <p className="ap-eyebrow">{existing ? "Edit module" : "New module"}</p>
+      <p className="ap-eyebrow">{existing ? "Edit module" : notebookMode ? "New notebook" : "New module"}</p>
       <h1 className="ap-title" style={{ marginBottom: 16 }}>
-        {existing ? "Edit module" : "Add a module"}
+        {existing ? "Edit module" : notebookMode ? "Create a notebook" : "Add a module"}
       </h1>
       {!existing && (
         <p className="ap-card-sub" style={{ marginBottom: 14 }}>
-          Create a module for any subject or course. Your assessments, study cards, and quizzes stay organized here.
+          {notebookMode
+            ? "Create a notebook for a subject. Add a course code or target mark now, or leave those details blank."
+            : "Create a module for any subject or course. Your assessments, study cards, and quizzes stay organized here."}
         </p>
       )}
       <form className="ap-form" onSubmit={submit}>
@@ -1759,7 +1899,7 @@ function AddModuleForm({ existing, onCancel, onSubmit }) {
           </div>
         </div>
         <button className="ap-iconbtn" type="submit">
-          <Check size={16} /> Save module
+          <Check size={16} /> {notebookMode && !existing ? "Create notebook" : "Save module"}
         </button>
       </form>
     </div>
@@ -2349,8 +2489,6 @@ function QuizSession({ quiz, onBack }) {
 
 // ---------- Library ----------
 
-const KIND_LABEL = { note: "Note", "past-paper": "Past paper" };
-
 function formatBytes(bytes) {
   if (!bytes) return "0 KB";
   const kb = bytes / 1024;
@@ -2364,22 +2502,9 @@ function fileIconFor(mimeType) {
   return FileIcon;
 }
 
-function libraryHeroStatus({ hasModules, noteCount, paperCount }) {
-  if (!hasModules) return { text: "Add a module to start your library.", belt: "Empty shelf" };
-  if (noteCount + paperCount === 0)
-    return { text: "Your shelves are empty. Upload your first note or past paper.", belt: "Empty shelf" };
-  const parts = [];
-  if (noteCount) parts.push(`${noteCount} note${noteCount === 1 ? "" : "s"}`);
-  if (paperCount) parts.push(`${paperCount} past paper${paperCount === 1 ? "" : "s"}`);
-  return { text: `${parts.join(" · ")} saved and ready to review.`, belt: "Stocked up" };
-}
-
-function Library({ modules }) {
+function Library({ modules, onOpenNotebook, onAddNotebook }) {
   const [files, setFiles] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [moduleFilter, setModuleFilter] = useState("all");
-  const [showUpload, setShowUpload] = useState(false);
-  const [previewFile, setPreviewFile] = useState(null);
   const [error, setError] = useState("");
 
   async function refresh() {
@@ -2387,142 +2512,400 @@ function Library({ modules }) {
       const all = await getAllFiles();
       all.sort((a, b) => b.uploadedAt - a.uploadedAt);
       setFiles(all);
-    } catch (e) {
-      setError("Couldn't load your library right now.");
+      setError("");
+    } catch {
+      setError("Couldn't load your notebooks and sources. Try refreshing the page.");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }
 
   useEffect(() => {
     refresh();
   }, []);
 
-  const moduleMap = useMemo(() => {
-    const m = {};
-    modules.forEach((mod) => (m[mod.id] = mod));
-    return m;
-  }, [modules]);
-
-  const visibleFiles = moduleFilter === "all" ? files : files.filter((f) => f.moduleId === moduleFilter);
-
-  const noteCount = files.filter((f) => f.kind === "note").length;
-  const paperCount = files.filter((f) => f.kind === "past-paper").length;
-  const status = libraryHeroStatus({ hasModules: modules.length > 0, noteCount, paperCount });
-  const splitTotal = noteCount + paperCount;
-
-  async function handleDelete(id) {
-    await deleteFile(id);
-    refresh();
-  }
+  const sourceCountByModule = useMemo(
+    () => files.reduce((counts, file) => {
+      counts[file.moduleId] = (counts[file.moduleId] || 0) + 1;
+      return counts;
+    }, {}),
+    [files]
+  );
 
   return (
     <div>
       <div className="ap-hero ap-fade">
         <div className="ap-hero-inner">
           <div>
-            <p className="ap-hero-eyebrow">Library</p>
-            <h1 className="ap-hero-title">{status.text}</h1>
-            <span className="ap-hero-belt">📚 {status.belt}</span>
+            <p className="ap-hero-eyebrow">Your study workspace</p>
+            <h1 className="ap-hero-title">Bring your course sources together.</h1>
+            <p className="ap-calc-sub" style={{ color: "rgba(255,255,255,0.88)", maxWidth: 620 }}>
+              Create a notebook for each subject, add your documents, and choose how you want to study them.
+            </p>
           </div>
         </div>
-        {splitTotal > 0 && (
-          <div className="ap-gauge" style={{ marginTop: 14, background: "rgba(255,255,255,0.18)" }}>
-            <div
-              className="ap-gauge-fill"
-              style={{ width: `${(noteCount / splitTotal) * 100}%`, background: "var(--sage)" }}
-            />
-            <div
-              className="ap-gauge-fill"
-              style={{ width: `${(paperCount / splitTotal) * 100}%`, background: "var(--gold)" }}
-            />
-          </div>
-        )}
       </div>
 
       <div className="ap-header">
         <div>
-          <p className="ap-eyebrow">Library</p>
-          <h1 className="ap-title">Notes &amp; past papers</h1>
+          <p className="ap-eyebrow">Organize by subject</p>
+          <h1 className="ap-title">Your notebooks</h1>
         </div>
-        {modules.length > 0 && (
-          <button className="ap-iconbtn" onClick={() => setShowUpload(true)}>
-            <Upload size={16} /> Upload
-          </button>
-        )}
+        <button className="ap-iconbtn" onClick={onAddNotebook}>
+          <Plus size={16} /> New notebook
+        </button>
       </div>
 
-      {modules.length === 0 ? (
+      {error && <p role="alert" style={{ color: "var(--brick)", fontSize: 13 }}>{error}</p>}
+      {loading ? (
+        <p style={{ fontSize: 13, color: "var(--ink-soft)" }}>Loading your notebooks…</p>
+      ) : modules.length === 0 ? (
         <div className="ap-empty ap-fade">
           <FolderIllustration />
-          <b>Add a module first</b>
-          Your library is organized by module. Head to the Dashboard tab and add one, then come back to upload notes and past papers.
+          <b>Your first notebook starts with a subject</b>
+          Create a notebook, then add lecture notes, readings, and other course documents as sources.
+          <div style={{ marginTop: 14 }}>
+            <button className="ap-iconbtn" onClick={onAddNotebook}>
+              <Plus size={16} /> Create a notebook
+            </button>
+          </div>
         </div>
       ) : (
-        <>
-          {modules.length > 1 && (
-            <select
-              className="ap-select-native"
-              value={moduleFilter}
-              onChange={(e) => setModuleFilter(e.target.value)}
-            >
-              <option value="all">All modules</option>
-              {modules.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-          )}
+        <div className="ap-notebook-grid">
+          {modules.map((module, index) => {
+            const count = sourceCountByModule[module.id] || 0;
+            return (
+              <button
+                type="button"
+                className="ap-notebook-card ap-fade"
+                style={{ animationDelay: `${Math.min(index, 8) * 0.035}s` }}
+                key={module.id}
+                onClick={() => onOpenNotebook(module.id)}
+              >
+                <BookOpen size={22} color="var(--dusk)" />
+                <p className="ap-card-title" style={{ marginTop: 14 }}>{module.name}</p>
+                <p className="ap-card-sub">{module.code || "Notebook"} · {count} source{count === 1 ? "" : "s"}</p>
+                <p className="ap-card-sub" style={{ marginTop: 12, color: "var(--dusk)" }}>Open notebook →</p>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const STUDY_MODES = [
+  { id: "summary", title: "Summary notes", description: "Turn key ideas into concise revision notes.", icon: FileText },
+  { id: "infographic", title: "Infographic", description: "Review the main ideas in a visual layout.", icon: ImageIcon },
+  { id: "mindmap", title: "Mind map", description: "See how topics and concepts connect.", icon: Network },
+  { id: "video", title: "Video overview", description: "Explore a narrated, visual walkthrough.", icon: Video },
+  { id: "audio", title: "Audio overview", description: "Listen to a conversational recap.", icon: Headphones },
+  { id: "quiz", title: "Quiz", description: "Check what you understand with questions.", icon: CircleHelp },
+  { id: "flashcards", title: "Flashcards", description: "Practise concepts with quick recall.", icon: Brain },
+];
+
+function NotebookWorkspace({ module, onBack, onEdit, onOpenStudy, onOpenQuiz }) {
+  const maxGenerationSourceBytes = 4 * 1024 * 1024;
+  const maxGenerationSources = 10;
+  const [files, setFiles] = useState([]);
+  const [selectedSourceIds, setSelectedSourceIds] = useState([]);
+  const [selectedMode, setSelectedMode] = useState("summary");
+  const [loading, setLoading] = useState(true);
+  const [showUpload, setShowUpload] = useState(false);
+  const [previewFile, setPreviewFile] = useState(null);
+  const [error, setError] = useState("");
+  const [generationError, setGenerationError] = useState("");
+  const [focus, setFocus] = useState("");
+  const [backendStatus, setBackendStatus] = useState("checking");
+  const [generating, setGenerating] = useState(false);
+  const [generationStep, setGenerationStep] = useState("");
+  const [studyResult, setStudyResult] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    getStudyBackendStatus()
+      .then((status) => {
+        if (active) setBackendStatus(status.configured === true ? "ready" : "missing_key");
+      })
+      .catch(() => {
+        if (active) setBackendStatus("unavailable");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function refresh() {
+    try {
+      const sources = await getFilesByModule(module.id);
+      sources.sort((a, b) => b.uploadedAt - a.uploadedAt);
+      setFiles(sources);
+      setSelectedSourceIds(sources.map((source) => source.id));
+      setError("");
+    } catch {
+      setError("Couldn't load this notebook's sources. Try refreshing the page.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    refresh();
+  }, [module.id]);
+
+  async function handleDelete(id) {
+    try {
+      await deleteFile(id);
+      await refresh();
+    } catch {
+      setError("Couldn't remove this source. Please try again.");
+    }
+  }
+
+  async function handleGenerate() {
+    const selectedFiles = files.filter((file) => selectedSourceIds.includes(file.id));
+    if (selectedFiles.length === 0) {
+      setGenerationError("Select at least one source before generating study material.");
+      return;
+    }
+    if (selectedFiles.length > maxGenerationSources) {
+      setGenerationError(`Choose up to ${maxGenerationSources} sources for one generation. You can still keep more sources in the notebook.`);
+      return;
+    }
+    const totalBytes = selectedFiles.reduce((total, file) => total + file.size, 0);
+    if (totalBytes > maxGenerationSourceBytes) {
+      setGenerationError("The selected sources are larger than 4 MB total. Choose fewer or smaller files.");
+      return;
+    }
+
+    setGenerating(true);
+    setGenerationError("");
+    setStudyResult(null);
+    setGenerationStep("Preparing selected sources…");
+    try {
+      const sources = await Promise.all(selectedFiles.map(async (file) => ({
+        name: file.name,
+        mimeType: file.mimeType,
+        dataUrl: await blobToDataUrl(file.blob),
+      })));
+      setGenerationStep(
+        selectedMode === "audio" || selectedMode === "video"
+          ? "Creating your overview and narrated audio…"
+          : `Generating ${selectedModeInfo?.title.toLowerCase() || "study material"} from ${sources.length} source${sources.length === 1 ? "" : "s"}…`
+      );
+      const result = await generateStudyMaterial({
+        notebookName: module.name,
+        mode: selectedMode,
+        instructions: focus.trim(),
+        sources,
+      });
+      setStudyResult(result);
+      setGenerationStep("");
+    } catch (generationFailure) {
+      setGenerationError(generationFailure.message || "Study generation failed. Please try again.");
+      setGenerationStep("");
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  const selectedModeInfo = STUDY_MODES.find((mode) => mode.id === selectedMode);
+  const selectedFileCount = files.filter((file) => selectedSourceIds.includes(file.id)).length;
+  const selectedFileSize = files
+    .filter((file) => selectedSourceIds.includes(file.id))
+    .reduce((total, file) => total + file.size, 0);
+
+  return (
+    <div>
+      <button className="ap-back" onClick={onBack}>
+        <ChevronLeft size={18} /> All notebooks
+      </button>
+      <div className="ap-header" style={{ marginTop: 10 }}>
+        <div>
+          <p className="ap-eyebrow">{module.code || "Study notebook"}</p>
+          <h1 className="ap-title">{module.name}</h1>
+        </div>
+        <button className="ap-iconbtn ghost" onClick={onEdit}>
+          <Edit size={15} /> Edit
+        </button>
+      </div>
+
+      <div className="ap-notebook-layout">
+        <section>
+          <div className="ap-header">
+            <div>
+              <p className="ap-eyebrow">Notebook sources</p>
+              <h2 className="ap-section-title" style={{ margin: 0 }}>Your documents</h2>
+            </div>
+            <button className="ap-iconbtn" onClick={() => setShowUpload(true)}>
+              <Upload size={15} /> Add sources
+            </button>
+          </div>
+          <p className="ap-card-sub" style={{ margin: "8px 0 12px" }}>
+            Select the documents you want to use for a study session. Files are saved on this device.
+          </p>
 
           {loading ? (
-            <p style={{ fontSize: 13, color: "var(--ink-soft)" }}>Loading your library…</p>
-          ) : visibleFiles.length === 0 ? (
-            <div className="ap-empty ap-fade">
+            <p style={{ fontSize: 13, color: "var(--ink-soft)" }}>Loading sources…</p>
+          ) : files.length === 0 ? (
+            <div className="ap-empty">
               <FolderIllustration />
-              <b>Nothing here yet</b>
-              Upload lecture notes or past papers so you've got everything for a module in one place.
+              <b>No sources yet</b>
+              Add one or more course documents to start building this notebook.
               <div style={{ marginTop: 14 }}>
                 <button className="ap-iconbtn" onClick={() => setShowUpload(true)}>
-                  <Upload size={16} /> Upload a file
+                  <Upload size={15} /> Upload documents
                 </button>
               </div>
             </div>
           ) : (
-            visibleFiles.map((f, i) => {
-              const Icon = fileIconFor(f.mimeType);
-              const mod = moduleMap[f.moduleId];
-              return (
-                <div
-                  className="ap-filecard ap-fade"
-                  style={{ animationDelay: `${Math.min(i, 8) * 0.035}s` }}
-                  key={f.id}
-                >
-                  <div className={`ap-fileicon kind-${f.kind}`}>
-                    <Icon size={18} />
+            <div style={{ display: "grid", gap: 8 }}>
+              <label className="ap-source-row" style={{ fontSize: 13, fontWeight: 600 }}>
+                <input
+                  type="checkbox"
+                  checked={selectedSourceIds.length === files.length}
+                  onChange={(event) => setSelectedSourceIds(event.target.checked ? files.map((file) => file.id) : [])}
+                />
+                Select all {files.length} source{files.length === 1 ? "" : "s"}
+              </label>
+              {files.map((file) => {
+                const Icon = fileIconFor(file.mimeType);
+                return (
+                  <div className="ap-source-row" key={file.id}>
+                    <input
+                      type="checkbox"
+                      aria-label={`Use ${file.label || file.name} as a study source`}
+                      checked={selectedSourceIds.includes(file.id)}
+                      onChange={(event) => setSelectedSourceIds((current) =>
+                        event.target.checked
+                          ? [...current, file.id]
+                          : current.filter((sourceId) => sourceId !== file.id)
+                      )}
+                    />
+                    <Icon size={18} color="var(--dusk)" />
+                    <button
+                      type="button"
+                      onClick={() => setPreviewFile(file)}
+                      style={{ flex: 1, minWidth: 0, border: 0, background: "none", color: "inherit", textAlign: "left", cursor: "pointer" }}
+                    >
+                      <span className="ap-filecard-name" style={{ display: "block" }}>{file.label || file.name}</span>
+                      <span className="ap-filecard-sub">{formatBytes(file.size)}</span>
+                    </button>
+                    <button className="ap-trash" onClick={() => handleDelete(file.id)} aria-label={`Remove ${file.name}`}>
+                      <Trash2 size={16} />
+                    </button>
                   </div>
-                  <div className="ap-filecard-body" onClick={() => setPreviewFile(f)} style={{ cursor: "pointer" }}>
-                    <p className="ap-filecard-name">{f.label || f.name}</p>
-                    <p className="ap-filecard-sub">
-                      {mod ? mod.name : "Unknown module"} · {formatBytes(f.size)}
-                    </p>
-                  </div>
-                  <span className={`ap-kind-badge kind-${f.kind}`}>{KIND_LABEL[f.kind]}</span>
-                  <button className="ap-trash" onClick={() => handleDelete(f.id)} title="Delete">
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              );
-            })
+                );
+              })}
+            </div>
           )}
-        </>
-      )}
+        </section>
 
-      {error && <p style={{ fontSize: 12, color: "#b6503c", marginTop: 12 }}>{error}</p>}
+        <section style={{ marginTop: 28 }}>
+          <div className="ap-header">
+            <div>
+              <p className="ap-eyebrow">Study your sources</p>
+              <h2 className="ap-section-title" style={{ margin: 0 }}>Choose a format</h2>
+            </div>
+          </div>
+          <p className="ap-card-sub" style={{ margin: "8px 0 14px" }}>
+            Pick the way you want to learn. You can change formats whenever you like.
+          </p>
+          <div className="ap-study-mode-grid">
+            {STUDY_MODES.map((mode) => {
+              const Icon = mode.icon;
+              return (
+                <button
+                  type="button"
+                  className={`ap-study-mode ${selectedMode === mode.id ? "selected" : ""}`}
+                  key={mode.id}
+                  aria-pressed={selectedMode === mode.id}
+                  onClick={() => setSelectedMode(mode.id)}
+                >
+                  <span className="ap-study-mode-top">
+                    <Icon size={19} />
+                    <span className="ap-kind-badge" style={{ background: "#f0eef7", color: "var(--ink-soft)" }}>
+                      {backendStatus === "ready"
+                        ? "OpenAI"
+                        : backendStatus === "checking"
+                          ? "Checking"
+                          : backendStatus === "unavailable"
+                            ? "Offline"
+                            : "Needs key"}
+                    </span>
+                  </span>
+                  <strong>{mode.title}</strong>
+                  <span className="ap-card-sub">{mode.description}</span>
+                </button>
+              );
+            })}
+          </div>
 
+          <div className="ap-soft-note" style={{ marginTop: 14 }}>
+            {backendStatus === "ready"
+              ? "Local OpenAI backend ready. Selected source files are sent to OpenAI for this request; usage may incur charges on your API account."
+              : backendStatus === "checking"
+                ? "Checking the local study backend…"
+                : backendStatus === "unavailable"
+                  ? "Couldn't reach the local study backend. Start the app with npm run dev and refresh this notebook."
+                  : "The local backend can't find OPENAI_API_KEY. Add it to the terminal environment, then restart npm run dev. Never add the key to frontend code."}
+          </div>
+          <div className="ap-field" style={{ marginTop: 14 }}>
+            <label htmlFor="study-focus">What should the material focus on? (optional)</label>
+            <textarea
+              id="study-focus"
+              value={focus}
+              maxLength={800}
+              onChange={(event) => setFocus(event.target.value)}
+              placeholder="e.g. Explain the differences between the three memory models."
+              rows={3}
+            />
+          </div>
+          <p className="ap-card-sub" style={{ margin: "0 0 10px" }}>
+            Using {selectedFileCount} source{selectedFileCount === 1 ? "" : "s"} · {formatBytes(selectedFileSize)} selected
+          </p>
+          <button
+            className="ap-iconbtn"
+            type="button"
+            disabled={backendStatus !== "ready" || selectedFileCount === 0 || generating}
+            onClick={handleGenerate}
+            title={backendStatus === "missing_key" ? "Set OPENAI_API_KEY in the local backend environment." : ""}
+          >
+            <Sparkles size={15} className={generating ? "ap-spin" : ""} />
+            {generating ? "Generating…" : `Generate ${selectedModeInfo?.title || "study material"}`}
+          </button>
+          {generating && (
+            <p className="ap-generation-status" role="status">
+              <Sparkles size={15} className="ap-spin" /> {generationStep}
+            </p>
+          )}
+          {generationError && (
+            <p role="alert" style={{ color: "var(--brick)", fontSize: 13, marginTop: 10 }}>
+              {generationError}
+            </p>
+          )}
+          {studyResult && (
+            <StudyMaterialResult result={studyResult} onClose={() => setStudyResult(null)} />
+          )}
 
+          <div className="ap-card" style={{ marginTop: 18, cursor: "default" }}>
+            <p className="ap-card-title">Use your existing study tools</p>
+            <p className="ap-card-sub" style={{ margin: "4px 0 12px" }}>
+              Manual flashcards and quizzes remain available alongside generated study materials.
+            </p>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button className="ap-iconbtn ghost" onClick={onOpenStudy}>Open flashcards</button>
+              <button className="ap-iconbtn ghost" onClick={onOpenQuiz}>Open module quizzes</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      {error && <p role="alert" style={{ color: "var(--brick)", fontSize: 13, marginTop: 12 }}>{error}</p>}
       {showUpload && (
         <UploadModal
-          modules={modules}
+          modules={[module]}
           onClose={() => setShowUpload(false)}
           onUploaded={() => {
             setShowUpload(false);
@@ -2530,8 +2913,228 @@ function Library({ modules }) {
           }}
         />
       )}
-
       {previewFile && <FilePreviewModal file={previewFile} onClose={() => setPreviewFile(null)} />}
+    </div>
+  );
+}
+
+function StudyMaterialResult({ result, onClose }) {
+  const { material, mode } = result;
+  const usage = result.usage || {};
+  const seconds = Math.max(0.1, (result.durationMs || 0) / 1000).toFixed(1);
+
+  return (
+    <section className="ap-generated-result" aria-label="Generated study material">
+      <div className="ap-header">
+        <div>
+          <p className="ap-eyebrow">Generated for {result.notebookName}</p>
+          <h2 className="ap-title" style={{ fontSize: 21 }}>{material.title}</h2>
+        </div>
+        <button className="ap-iconbtn ghost" onClick={onClose}>Close</button>
+      </div>
+      <p className="ap-card-sub">Based on {result.sourceNames?.length || 0} selected source{result.sourceNames?.length === 1 ? "" : "s"}</p>
+
+      {mode === "summary" && (
+        <div>
+          {material.sections.map((section, index) => (
+            <div key={`${section.heading}-${index}`} style={{ marginTop: 16 }}>
+              <h3 className="ap-card-title">{section.heading}</h3>
+              <p style={{ color: "var(--ink-soft)", lineHeight: 1.65 }}>{section.body}</p>
+            </div>
+          ))}
+          <ResultBulletList title="Key takeaways" items={material.keyTakeaways} />
+        </div>
+      )}
+
+      {mode === "infographic" && (
+        <div>
+          <p className="ap-card-sub" style={{ marginTop: 8 }}>{material.subtitle}</p>
+          <div className="ap-infographic-grid">
+            {material.facts.map((fact, index) => (
+              <article className="ap-infographic-fact" key={`${fact.heading}-${index}`}>
+                <span className="ap-eyebrow">0{index + 1}</span>
+                <h3 className="ap-card-title" style={{ marginTop: 8 }}>{fact.heading}</h3>
+                <p className="ap-card-sub" style={{ lineHeight: 1.55 }}>{fact.description}</p>
+              </article>
+            ))}
+          </div>
+          <p className="ap-soft-note"><strong>Remember:</strong> {material.takeaway}</p>
+        </div>
+      )}
+
+      {mode === "mindmap" && (
+        <div>
+          <div style={{ margin: "18px auto 0", maxWidth: 360, padding: 14, borderRadius: 999, background: "var(--dusk)", color: "#fff", textAlign: "center", fontWeight: 600 }}>
+            {material.topic}
+          </div>
+          <div className="ap-mindmap-branches">
+            {material.branches.map((branch, index) => (
+              <article className="ap-mindmap-branch" key={`${branch.name}-${index}`}>
+                <h3 className="ap-card-title">{branch.name}</h3>
+                <ul style={{ paddingLeft: 18, color: "var(--ink-soft)", lineHeight: 1.6 }}>
+                  {branch.ideas.map((idea, ideaIndex) => <li key={`${idea}-${ideaIndex}`}>{idea}</li>)}
+                </ul>
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {mode === "video" && <VideoOverviewResult scenes={material.scenes} audioDataUrl={result.audioDataUrl} />}
+
+      {mode === "audio" && (
+        <div>
+          <p className="ap-card-sub" style={{ margin: "16px 0 8px" }}>AI-generated voice · transcript</p>
+          <audio controls src={result.audioDataUrl} style={{ width: "100%" }}>
+            Your browser does not support audio playback.
+          </audio>
+          <p style={{ color: "var(--ink-soft)", lineHeight: 1.7, whiteSpace: "pre-wrap", marginTop: 14 }}>{material.script}</p>
+        </div>
+      )}
+
+      {mode === "quiz" && <GeneratedQuiz questions={material.questions} />}
+      {mode === "flashcards" && <GeneratedFlashcards cards={material.cards} />}
+
+      <p className="ap-result-meta">
+        Generated in {seconds}s
+        {Number.isFinite(usage.inputTokens) ? ` · ${usage.inputTokens.toLocaleString()} input tokens` : ""}
+        {Number.isFinite(usage.outputTokens) ? ` · ${usage.outputTokens.toLocaleString()} output tokens` : ""}
+        {mode === "audio" || mode === "video" ? " · AI-generated voice" : ""}
+        {" · This preview isn't saved after you leave the notebook."}
+      </p>
+    </section>
+  );
+}
+
+function ResultBulletList({ title, items }) {
+  if (!items?.length) return null;
+  return (
+    <div style={{ marginTop: 18 }}>
+      <h3 className="ap-card-title">{title}</h3>
+      <ul style={{ paddingLeft: 20, color: "var(--ink-soft)", lineHeight: 1.65 }}>
+        {items.map((item, index) => <li key={`${item}-${index}`}>{item}</li>)}
+      </ul>
+    </div>
+  );
+}
+
+function VideoOverviewResult({ scenes, audioDataUrl }) {
+  const [sceneIndex, setSceneIndex] = useState(0);
+  const scene = scenes[sceneIndex];
+
+  return (
+    <div>
+      <div className="ap-video-stage" aria-live="polite">
+        <p className="ap-hero-eyebrow">Scene {sceneIndex + 1} of {scenes.length}</p>
+        <h3 style={{ fontFamily: "Fraunces,serif", fontSize: 25, margin: "8px 0" }}>{scene.heading}</h3>
+        <p style={{ color: "rgba(255,255,255,.82)", lineHeight: 1.6 }}>{scene.visual}</p>
+        <p style={{ fontSize: 14, lineHeight: 1.6 }}>{scene.narration}</p>
+      </div>
+      <div className="ap-video-controls">
+        <button
+          className="ap-iconbtn ghost"
+          disabled={sceneIndex === 0}
+          onClick={() => setSceneIndex((index) => Math.max(0, index - 1))}
+        >
+          <ChevronLeft size={15} /> Previous
+        </button>
+        <span className="ap-card-sub">{sceneIndex + 1} / {scenes.length}</span>
+        <button
+          className="ap-iconbtn"
+          disabled={sceneIndex >= scenes.length - 1}
+          onClick={() => setSceneIndex((index) => Math.min(scenes.length - 1, index + 1))}
+        >
+          Next <ChevronLeft size={15} style={{ transform: "rotate(180deg)" }} />
+        </button>
+      </div>
+      <p className="ap-card-sub" style={{ margin: "16px 0 8px" }}>Narrated slide overview · AI-generated voice</p>
+      <audio controls src={audioDataUrl} style={{ width: "100%" }}>
+        Your browser does not support audio playback.
+      </audio>
+    </div>
+  );
+}
+
+function GeneratedQuiz({ questions }) {
+  const [answers, setAnswers] = useState({});
+  const [submitted, setSubmitted] = useState(false);
+  const score = questions.reduce(
+    (total, question, index) => total + (answers[index] === question.correctIndex ? 1 : 0),
+    0
+  );
+
+  return (
+    <div style={{ marginTop: 16 }}>
+      {submitted && (
+        <div className="ap-soft-note" role="status">
+          You got {score} of {questions.length} correct ({Math.round((score / questions.length) * 100)}%).
+        </div>
+      )}
+      {questions.map((question, questionIndex) => (
+        <div className="ap-card" style={{ cursor: "default", marginTop: 10 }} key={`${question.prompt}-${questionIndex}`}>
+          <p className="ap-card-title">{questionIndex + 1}. {question.prompt}</p>
+          <div style={{ display: "grid", gap: 7, marginTop: 12 }}>
+            {question.options.map((option, optionIndex) => {
+              const isSelected = answers[questionIndex] === optionIndex;
+              const isCorrect = submitted && question.correctIndex === optionIndex;
+              const isWrongSelection = submitted && isSelected && !isCorrect;
+              return (
+                <button
+                  type="button"
+                  className={`ap-quiz-answer ${isSelected ? "selected" : ""} ${isCorrect ? "correct" : ""} ${isWrongSelection ? "incorrect" : ""}`}
+                  key={`${option}-${optionIndex}`}
+                  disabled={submitted}
+                  onClick={() => setAnswers((current) => ({ ...current, [questionIndex]: optionIndex }))}
+                >
+                  {String.fromCharCode(65 + optionIndex)}. {option}
+                </button>
+              );
+            })}
+          </div>
+          {submitted && <p className="ap-card-sub" style={{ marginTop: 10 }}>{question.explanation}</p>}
+        </div>
+      ))}
+      <button
+        className="ap-iconbtn"
+        disabled={submitted || Object.keys(answers).length !== questions.length}
+        onClick={() => setSubmitted(true)}
+      >
+        <Check size={15} /> Check answers
+      </button>
+    </div>
+  );
+}
+
+function GeneratedFlashcards({ cards }) {
+  const [index, setIndex] = useState(0);
+  const [revealed, setRevealed] = useState(false);
+  const card = cards[index];
+
+  function moveTo(nextIndex) {
+    setIndex(nextIndex);
+    setRevealed(false);
+  }
+
+  return (
+    <div style={{ marginTop: 16 }}>
+      <p className="ap-card-sub">Card {index + 1} of {cards.length}</p>
+      <button
+        type="button"
+        className="ap-generated-flashcard"
+        onClick={() => setRevealed((value) => !value)}
+        aria-label={revealed ? "Flashcard answer, click to reveal question" : "Flashcard question, click to reveal answer"}
+        style={{ width: "100%", color: "var(--ink)", font: "600 18px Fraunces,serif" }}
+      >
+        {revealed ? card.back : card.front}
+      </button>
+      <div className="ap-flashcard-controls">
+        <button className="ap-iconbtn ghost" disabled={index === 0} onClick={() => moveTo(index - 1)}>
+          <ChevronLeft size={15} /> Previous
+        </button>
+        <button className="ap-iconbtn" disabled={index === cards.length - 1} onClick={() => moveTo(index + 1)}>
+          Next <ChevronLeft size={15} style={{ transform: "rotate(180deg)" }} />
+        </button>
+      </div>
     </div>
   );
 }
@@ -2540,34 +3143,41 @@ function UploadModal({ modules, onClose, onUploaded }) {
   const [moduleId, setModuleId] = useState(modules[0]?.id || "");
   const [kind, setKind] = useState("note");
   const [label, setLabel] = useState("");
-  const [pendingFile, setPendingFile] = useState(null);
+  const [pendingFiles, setPendingFiles] = useState([]);
   const [saving, setSaving] = useState(false);
   const [dragActive, setDragActive] = useState(false);
+  const [error, setError] = useState("");
 
-  function pickFile(file) {
-    if (!file) return;
-    setPendingFile(file);
-    if (!label) setLabel(file.name.replace(/\.[^/.]+$/, ""));
+  function pickFiles(fileList) {
+    const selected = Array.from(fileList || []);
+    setPendingFiles(selected);
+    setLabel(selected.length === 1 ? selected[0].name.replace(/\.[^/.]+$/, "") : "");
+    setError("");
   }
 
   async function submit(e) {
     e.preventDefault();
-    if (!pendingFile || !moduleId) return;
+    if (pendingFiles.length === 0 || !moduleId) return;
     setSaving(true);
     try {
-      await addFile({
+      const uploadedAt = Date.now();
+      await addFiles(pendingFiles.map((file, index) => ({
         id: uid(),
         moduleId,
-        name: pendingFile.name,
+        name: file.name,
         kind,
-        label: label.trim(),
-        mimeType: pendingFile.type,
-        size: pendingFile.size,
-        uploadedAt: Date.now(),
-        blob: pendingFile,
-      });
+        label: pendingFiles.length === 1
+          ? label.trim() || file.name.replace(/\.[^/.]+$/, "")
+          : file.name.replace(/\.[^/.]+$/, ""),
+        mimeType: file.type || "application/octet-stream",
+        size: file.size,
+        uploadedAt: uploadedAt + index,
+        blob: file,
+      })));
       onUploaded();
-    } catch (e) {
+    } catch {
+      setError("Couldn't save these files. Your browser may be low on storage; try fewer or smaller files.");
+    } finally {
       setSaving(false);
     }
   }
@@ -2580,16 +3190,16 @@ function UploadModal({ modules, onClose, onUploaded }) {
         </button>
         <p className="ap-eyebrow">Upload</p>
         <h1 className="ap-title" style={{ fontSize: 20, marginBottom: 14, clear: "both", paddingTop: 8 }}>
-          Add to your library
+          Add sources
         </h1>
         <form onSubmit={submit}>
-          <select className="ap-select-native" value={moduleId} onChange={(e) => setModuleId(e.target.value)}>
+          {modules.length > 1 && <select className="ap-select-native" value={moduleId} onChange={(e) => setModuleId(e.target.value)}>
             {modules.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
               </option>
             ))}
-          </select>
+          </select>}
 
           <div className="ap-row" style={{ marginBottom: 14 }}>
             <div className="ap-field" style={{ margin: 0 }}>
@@ -2599,7 +3209,7 @@ function UploadModal({ modules, onClose, onUploaded }) {
                 <option value="past-paper">Past paper</option>
               </select>
             </div>
-            <div className="ap-field" style={{ margin: 0 }}>
+            {pendingFiles.length === 1 && <div className="ap-field" style={{ margin: 0 }}>
               <label htmlFor="lib-label">Label</label>
               <input
                 id="lib-label"
@@ -2607,7 +3217,7 @@ function UploadModal({ modules, onClose, onUploaded }) {
                 onChange={(e) => setLabel(e.target.value)}
                 placeholder="e.g. 2023 Paper 1"
               />
-            </div>
+            </div>}
           </div>
 
           <label
@@ -2620,31 +3230,37 @@ function UploadModal({ modules, onClose, onUploaded }) {
             onDrop={(e) => {
               e.preventDefault();
               setDragActive(false);
-              pickFile(e.dataTransfer.files?.[0]);
+              pickFiles(e.dataTransfer.files);
             }}
           >
             <Upload size={22} color="var(--dusk-soft)" />
             <p className="ap-dropzone-label">
-              {pendingFile ? (
+              {pendingFiles.length > 0 ? (
                 <>
-                  <b>{pendingFile.name}</b> selected
+                  <b>{pendingFiles.length} file{pendingFiles.length === 1 ? "" : "s"} selected</b>
+                  {pendingFiles.length === 1 ? ` · ${pendingFiles[0].name}` : ""}
                 </>
               ) : (
                 <>
-                  <b>Choose a file</b> or drag it here. PDF, image, or Word doc
+                  <b>Choose documents</b> or drag them here. PDF, image, or Word document
                 </>
               )}
             </p>
             <input
               type="file"
-              accept=".pdf,image/*,.doc,.docx"
-              onChange={(e) => pickFile(e.target.files?.[0])}
+              accept=".pdf,image/*,.doc,.docx,.txt,.md"
+              multiple
+              onChange={(e) => pickFiles(e.target.files)}
             />
           </label>
 
+          <p className="ap-card-sub" style={{ marginTop: 10 }}>
+            Add as many sources as your device's available browser storage allows.
+          </p>
+          {error && <p role="alert" style={{ color: "var(--brick)", fontSize: 13, marginTop: 10 }}>{error}</p>}
           <div style={{ marginTop: 16 }}>
-            <button className="ap-iconbtn" type="submit" disabled={!pendingFile || saving}>
-              <Check size={16} /> {saving ? "Saving…" : "Save to library"}
+            <button className="ap-iconbtn" type="submit" disabled={pendingFiles.length === 0 || saving}>
+              <Check size={16} /> {saving ? "Saving…" : `Add ${pendingFiles.length || ""} source${pendingFiles.length === 1 ? "" : "s"}`}
             </button>
           </div>
         </form>
@@ -2698,72 +3314,7 @@ function FilePreviewModal({ file, onClose }) {
   );
 }
 
-function AuthorModal({ author, onClose, onSave }) {
-  const [name, setName] = useState(author?.name || "");
-  const [role, setRole] = useState(author?.role || "");
-  const [email, setEmail] = useState(author?.email || "");
-  const [website, setWebsite] = useState(author?.website || "");
-  const [github, setGithub] = useState(author?.github || "");
-
-  useEffect(() => {
-    setName(author?.name || "");
-    setRole(author?.role || "");
-    setEmail(author?.email || "");
-    setWebsite(author?.website || "");
-    setGithub(author?.github || "");
-  }, [author]);
-
-  function submit(e) {
-    e.preventDefault();
-    onSave({ name: name.trim(), role: role.trim(), email: email.trim(), website: website.trim(), github: github.trim() });
-  }
-
-  return (
-    <div className="ap-modal-backdrop" onClick={onClose}>
-      <div className="ap-modal" onClick={(e) => e.stopPropagation()}>
-        <button className="ap-modal-close" onClick={onClose} aria-label="Close">
-          <X size={18} />
-        </button>
-        <p className="ap-eyebrow">Credits</p>
-        <h1 className="ap-title" style={{ marginBottom: 12 }}>Author</h1>
-        <form onSubmit={submit}>
-          <div className="ap-field">
-            <label>Name</label>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" />
-          </div>
-          <div className="ap-field">
-            <label>Role</label>
-            <input value={role} onChange={(e) => setRole(e.target.value)} placeholder="e.g. Developer" />
-          </div>
-          <div className="ap-field">
-            <label>Email (optional)</label>
-            <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
-          </div>
-          <div className="ap-row">
-            <div className="ap-field">
-              <label>Website (optional)</label>
-              <input value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://..." />
-            </div>
-            <div className="ap-field">
-              <label>GitHub (optional)</label>
-              <input value={github} onChange={(e) => setGithub(e.target.value)} placeholder="https://github.com/you" />
-            </div>
-          </div>
-          <div style={{ marginTop: 12, display: "flex", gap: 8 }}>
-            <button className="ap-iconbtn" type="submit">
-              <Check size={16} /> Save
-            </button>
-            <button className="ap-iconbtn ghost" type="button" onClick={onClose} style={{ marginLeft: 6 }}>
-              Cancel
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
-function AppInfoModal({ author, modules, assessments, flashcards, quizzes, onClose, onEditAuthor }) {
+function AppInfoModal({ modules, assessments, flashcards, quizzes, onClose }) {
   const moduleCount = modules.length;
   const assessmentCount = assessments.length;
   const libraryCount = flashcards.length;
@@ -2780,11 +3331,11 @@ function AppInfoModal({ author, modules, assessments, flashcards, quizzes, onClo
         <p className="ap-eyebrow">About</p>
         <h1 className="ap-title" style={{ marginBottom: 14 }}>Deadline Dojo</h1>
         <p style={{ marginBottom: 16, color: "var(--ink-soft)", lineHeight: 1.75 }}>
-          A student-first assignment planner with deadline urgency tracking, assessment progress, and study tools built for South African modules.
+        A student study workspace for organizing course sources, choosing study formats, and keeping assignment deadlines in view.
         </p>
         <div style={{ display: "grid", gap: 10, marginBottom: 18 }}>
           <div className="ap-card" style={{ padding: 12 }}>
-            <p className="ap-card-title" style={{ margin: 0, fontSize: 15 }}>Modules</p>
+            <p className="ap-card-title" style={{ margin: 0, fontSize: 15 }}>Notebooks</p>
             <p className="ap-card-sub">{moduleCount} added</p>
           </div>
           <div className="ap-card" style={{ padding: 12 }}>
@@ -2800,27 +3351,7 @@ function AppInfoModal({ author, modules, assessments, flashcards, quizzes, onClo
             <p className="ap-card-sub">{quizCount} custom quiz{quizCount === 1 ? "" : "zes"} across your modules</p>
           </div>
         </div>
-        <div className="ap-card" style={{ padding: 14, marginBottom: 14 }}>
-          <p className="ap-card-title" style={{ margin: 0, fontSize: 15 }}>Built by</p>
-          <p className="ap-card-sub" style={{ margin: "6px 0 0" }}>
-            {author?.name ? author.name : "Your name here"}
-            {author?.role ? ` — ${author.role}` : ""}
-          </p>
-          {author?.website ? (
-            <a href={author.website} target="_blank" rel="noreferrer" style={{ color: "var(--dusk)", display: "block", marginTop: 6 }}>
-              {author.website}
-            </a>
-          ) : null}
-          {author?.github ? (
-            <a href={author.github} target="_blank" rel="noreferrer" style={{ color: "var(--dusk)", display: "block", marginTop: 6 }}>
-              {author.github}
-            </a>
-          ) : null}
-        </div>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <button className="ap-iconbtn" onClick={onEditAuthor}>
-            <Edit size={16} /> Edit credits
-          </button>
           <button className="ap-iconbtn ghost" onClick={onClose}>
             Close
           </button>
@@ -2830,7 +3361,7 @@ function AppInfoModal({ author, modules, assessments, flashcards, quizzes, onClo
   );
 }
 
-function DataToolsModal({ modules, assessments, flashcards, quizzes, author, onClose, onRestore }) {
+function DataToolsModal({ modules, assessments, flashcards, quizzes, onClose, onRestore }) {
   const fileInput = useRef(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
@@ -2852,7 +3383,7 @@ function DataToolsModal({ modules, assessments, flashcards, quizzes, author, onC
         format: BACKUP_FORMAT,
         version: BACKUP_VERSION,
         exportedAt: new Date().toISOString(),
-        data: { modules, assessments, flashcards, quizzes, files: serializedFiles, author },
+        data: { modules, assessments, flashcards, quizzes, files: serializedFiles },
       };
       downloadBlob(
         new Blob([JSON.stringify(backup)], { type: "application/json" }),
@@ -2926,13 +3457,13 @@ function DataToolsModal({ modules, assessments, flashcards, quizzes, author, onC
         <p className="ap-eyebrow">Your data</p>
         <h1 className="ap-title" style={{ marginBottom: 8 }}>Take it with you</h1>
         <p className="ap-card-sub" style={{ lineHeight: 1.6, marginBottom: 18 }}>
-          Keep a portable copy of your planner, or add your deadlines to another calendar. No account or sync service required.
+        Keep a portable copy of your notebooks and planner, or add your deadlines to another calendar. No account or sync service required.
         </p>
 
         <div className="ap-card" style={{ padding: 14 }}>
           <p className="ap-card-title" style={{ margin: "0 0 4px" }}>Full backup</p>
           <p className="ap-card-sub" style={{ marginBottom: 12 }}>
-            Includes modules, assessments, quizzes, flashcards, profile details, and uploaded library files.
+            Includes notebooks, assessments, quizzes, flashcards, and uploaded source files.
           </p>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button className="ap-iconbtn" onClick={exportBackup} disabled={busy}>

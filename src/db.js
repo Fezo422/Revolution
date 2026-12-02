@@ -26,6 +26,13 @@ export async function addFile(entry) {
   await db.put(STORE_NAME, entry);
 }
 
+export async function addFiles(entries) {
+  const db = await getDB();
+  const tx = db.transaction(STORE_NAME, "readwrite");
+  await Promise.all(entries.map((entry) => tx.store.put(entry)));
+  await tx.done;
+}
+
 export async function getAllFiles() {
   const db = await getDB();
   return db.getAll(STORE_NAME);
