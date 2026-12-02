@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   Plus,
   ChevronLeft,
@@ -22,7 +22,7 @@ import {
   Edit,
   Info,
 } from "lucide-react";
-import { addFile, getAllFiles, deleteFile } from "./db.js";
+import { addFile, getAllFiles, deleteFile, replaceAllFiles } from "./db.js";
 
 const FONT_IMPORT = `@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');`;
 
@@ -233,7 +233,7 @@ ${FONT_IMPORT}
   text-transform:uppercase;
   letter-spacing:0.04em;
 }
-.ap-field input, .ap-field select{
+.ap-field input, .ap-field select, .ap-field textarea{
   width:100%;
   box-sizing:border-box;
   padding:9px 10px;
@@ -244,6 +244,31 @@ ${FONT_IMPORT}
   background:#fff;
   color:var(--ink);
 }
+.ap-field textarea{min-height:76px;resize:vertical;}
+.ap-modal{
+  background:var(--panel);
+  color:var(--ink);
+  border:1px solid var(--line);
+}
+.ap-modal .ap-field input, .ap-modal .ap-field select, .ap-modal .ap-field textarea, .ap-modal .ap-select-native{
+  background:var(--paper);
+  color:var(--ink);
+}
+.ap-modal-close{color:var(--ink-soft);}
+.ap-quiz-answer{
+  width:100%;
+  padding:12px;
+  border:1px solid var(--line);
+  border-radius:8px;
+  background:var(--panel);
+  color:var(--ink);
+  text-align:left;
+  cursor:pointer;
+  font:inherit;
+}
+.ap-quiz-answer:hover,.ap-quiz-answer.selected{border-color:var(--dusk);background:rgba(142,201,255,0.12);}
+.ap-quiz-answer.correct{border-color:var(--sage);background:rgba(127,216,196,0.12);}
+.ap-quiz-answer.incorrect{border-color:var(--brick);background:rgba(255,140,161,0.12);}
 .ap-row{display:flex;gap:10px;}
 .ap-row > .ap-field{flex:1;}
 
@@ -387,7 +412,6 @@ ${FONT_IMPORT}
   z-index:50;
 }
 .ap-modal{
-  background:#fff;
   border-radius:14px;
   max-width:520px;
   width:100%;
@@ -675,6 +699,16 @@ function uid() {
   return Math.random().toString(36).slice(2, 10);
 }
 
+function newQuizQuestion() {
+  return {
+    id: uid(),
+    prompt: "",
+    options: ["", "", "", ""],
+    correctIndex: 0,
+    explanation: "",
+  };
+}
+
 function daysUntil(dateStr) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -699,12 +733,225 @@ function fmtDate(dateStr) {
 const STORAGE_KEY = "deadline-dojo-planner-data";
 const WELCOME_KEY = "deadline-dojo-welcome-seen";
 const AUTHOR_KEY = "deadline-dojo-author";
+const BACKUP_FORMAT = "deadline-dojo-backup";
+const BACKUP_VERSION = 2;
+
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error || new Error("Couldn't read a library file."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function dataUrlToBlob(dataUrl) {
+  const match = /^data:([^;,]+)?;base64,([A-Za-z0-9+/=\r\n]*)$/.exec(dataUrl);
+  if (!match) throw new Error("A library file in this backup is invalid.");
+  const binary = atob(match[2].replace(/\s/g, ""));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: match[1] || "application/octet-stream" });
+}
+
+function validateBackup(backup) {
+  if (!isRecord(backup) || backup.format !== BACKUP_FORMAT || ![1, BACKUP_VERSION].includes(backup.version)) {
+    throw new Error("This isn't a supported Deadline Dojo backup.");
+  }
+  const data = backup.data;
+  const quizzes = data?.quizzes ?? (backup.version === 1 ? [] : undefined);
+  if (
+    !isRecord(data) ||
+    !Array.isArray(data.modules) ||
+    !Array.isArray(data.assessments) ||
+    !Array.isArray(data.flashcards) ||
+    !Array.isArray(quizzes) ||
+    !Array.isArray(data.files) ||
+    !isRecord(data.author) ||
+    !Object.values(data.author).every((value) => typeof value === "string")
+  ) {
+    throw new Error("This backup is missing required data.");
+  }
+  if (!data.modules.every((item) => isRecord(item) && typeof item.id === "string" && typeof item.name === "string")) {
+    throw new Error("This backup contains an invalid module.");
+  }
+  if (
+    !data.assessments.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item.id === "string" &&
+        typeof item.moduleId === "string" &&
+        typeof item.title === "string" &&
+        isValidDueDate(item.dueDate)
+    )
+  ) {
+    throw new Error("This backup contains an invalid assessment.");
+  }
+  if (
+    !data.flashcards.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item.id === "string" &&
+        typeof item.moduleId === "string" &&
+        typeof item.front === "string" &&
+        typeof item.back === "string"
+    )
+  ) {
+    throw new Error("This backup contains an invalid flashcard.");
+  }
+  if (
+    !quizzes.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item.id === "string" &&
+        typeof item.moduleId === "string" &&
+        typeof item.title === "string" &&
+        Array.isArray(item.questions) &&
+        item.questions.length > 0 &&
+        item.questions.every(
+          (question) =>
+            isRecord(question) &&
+            typeof question.id === "string" &&
+            typeof question.prompt === "string" &&
+            Array.isArray(question.options) &&
+            question.options.length === 4 &&
+            question.options.every((option) => typeof option === "string") &&
+            Number.isInteger(question.correctIndex) &&
+            question.correctIndex >= 0 &&
+            question.correctIndex < 4 &&
+            typeof question.explanation === "string"
+        )
+    )
+  ) {
+    throw new Error("This backup contains an invalid quiz.");
+  }
+  if (
+    !data.files.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item.id === "string" &&
+        typeof item.moduleId === "string" &&
+        typeof item.name === "string" &&
+        (item.kind === "note" || item.kind === "past-paper") &&
+        typeof item.label === "string" &&
+        typeof item.mimeType === "string" &&
+        Number.isFinite(item.size) &&
+        Number.isFinite(item.uploadedAt) &&
+        typeof item.dataUrl === "string"
+    )
+  ) {
+    throw new Error("This backup contains an invalid library file.");
+  }
+  return { ...data, quizzes };
+}
+
+function escapeIcsText(value) {
+  return String(value)
+    .replace(/\\/g, "\\\\")
+    .replace(/\r\n|\r|\n/g, "\\n")
+    .replace(/,/g, "\\,")
+    .replace(/;/g, "\\;");
+}
+
+function isValidDueDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || "");
+  if (!match) return false;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return (
+    date.getFullYear() === Number(match[1]) &&
+    date.getMonth() === Number(match[2]) - 1 &&
+    date.getDate() === Number(match[3])
+  );
+}
+
+function foldIcsLine(line) {
+  const encoder = new TextEncoder();
+  const folded = [];
+  let current = "";
+  let byteCount = 0;
+  for (const character of line) {
+    const characterBytes = encoder.encode(character).length;
+    if (byteCount + characterBytes > 75 && current) {
+      folded.push(current);
+      current = ` ${character}`;
+      byteCount = 1 + characterBytes;
+    } else {
+      current += character;
+      byteCount += characterBytes;
+    }
+  }
+  folded.push(current);
+  return folded.join("\r\n");
+}
+
+function formatIcsDate(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}${month}${day}`;
+}
+
+function createCalendarFile(assessments, modules) {
+  const moduleMap = new Map(modules.map((module) => [module.id, module]));
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const events = assessments
+    .filter((item) => item.status !== "marked" && isValidDueDate(item.dueDate))
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+    .flatMap((item) => {
+      const start = new Date(`${item.dueDate}T00:00:00`);
+      if (Number.isNaN(start.getTime())) return [];
+      const end = new Date(start);
+      end.setDate(end.getDate() + 1);
+      const module = moduleMap.get(item.moduleId);
+      const uid = String(item.id).replace(/[^A-Za-z0-9._-]/g, "") || "assessment";
+      const details = [
+        module?.name || "Unknown module",
+        item.type || "Assessment",
+        `Worth ${item.weight || 0}%`,
+      ].join(" · ");
+      return [
+        "BEGIN:VEVENT",
+        `UID:${uid}@deadlinedojo`,
+        `DTSTAMP:${stamp}`,
+        `DTSTART;VALUE=DATE:${formatIcsDate(start)}`,
+        `DTEND;VALUE=DATE:${formatIcsDate(end)}`,
+        `SUMMARY:${escapeIcsText(item.title)}`,
+        `DESCRIPTION:${escapeIcsText(details)}`,
+        "END:VEVENT",
+      ];
+    });
+  return [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Deadline Dojo//Assignment Planner//EN",
+    "CALSCALE:GREGORIAN",
+    ...events,
+    "END:VCALENDAR",
+  ].map(foldIcsLine).join("\r\n") + "\r\n";
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 export default function App() {
   const [modules, setModules] = useState([]);
   const [assessments, setAssessments] = useState([]);
   const [flashcards, setFlashcards] = useState([]);
+  const [quizzes, setQuizzes] = useState([]);
   const [loaded, setLoaded] = useState(false);
+  const [saveError, setSaveError] = useState(false);
   const [view, setView] = useState("dashboard"); // dashboard | library | study | module | addModule | addAssessment | welcome
   const [selectedModuleId, setSelectedModuleId] = useState(null);
   const [editingModule, setEditingModule] = useState(null);
@@ -713,6 +960,7 @@ export default function App() {
   const [author, setAuthor] = useState({ name: "Olebogeng Philani", role: "", email: "", website: "", github: "" });
   const [showAuthorModal, setShowAuthorModal] = useState(false);
   const [showInfoModal, setShowInfoModal] = useState(false);
+  const [showDataTools, setShowDataTools] = useState(false);
   // load from localStorage on first mount
   useEffect(() => {
     try {
@@ -722,6 +970,7 @@ export default function App() {
         setModules(parsed.modules || []);
         setAssessments(parsed.assessments || []);
         setFlashcards(parsed.flashcards || []);
+        setQuizzes(Array.isArray(parsed.quizzes) ? parsed.quizzes : []);
       }
       const rawAuthor = localStorage.getItem(AUTHOR_KEY);
       if (rawAuthor) {
@@ -746,12 +995,12 @@ export default function App() {
   useEffect(() => {
     if (!loaded) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ modules, assessments, flashcards }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ modules, assessments, flashcards, quizzes }));
       setSaveError(false);
     } catch (e) {
       setSaveError(true);
     }
-  }, [modules, assessments, flashcards, loaded]);
+  }, [modules, assessments, flashcards, quizzes, loaded]);
 
   // persist author details separately
   useEffect(() => {
@@ -784,9 +1033,10 @@ export default function App() {
   }
 
   function deleteModule(id) {
-    if (!window.confirm("Delete this module and all its assessments?")) return;
+    if (!window.confirm("Delete this module and all its assessments and quizzes?")) return;
     setModules((prev) => prev.filter((m) => m.id !== id));
     setAssessments((prev) => prev.filter((a) => a.moduleId !== id));
+    setQuizzes((prev) => prev.filter((quiz) => quiz.moduleId !== id));
     setView("dashboard");
   }
 
@@ -829,6 +1079,58 @@ export default function App() {
     setFlashcards((prev) => prev.filter((c) => c.id !== id));
   }
 
+  function saveQuiz(quiz) {
+    setQuizzes((prev) =>
+      quiz.id
+        ? prev.map((item) => (item.id === quiz.id ? { ...item, ...quiz } : item))
+        : [...prev, { ...quiz, id: uid() }]
+    );
+  }
+
+  function deleteQuiz(id) {
+    if (!window.confirm("Delete this quiz and all its questions?")) return;
+    setQuizzes((prev) => prev.filter((quiz) => quiz.id !== id));
+  }
+
+  async function restoreBackup(data) {
+    const previousStorage = {
+      [STORAGE_KEY]: localStorage.getItem(STORAGE_KEY),
+      [AUTHOR_KEY]: localStorage.getItem(AUTHOR_KEY),
+      [WELCOME_KEY]: localStorage.getItem(WELCOME_KEY),
+    };
+    const previousFiles = await getAllFiles();
+    const storedData = JSON.stringify({
+      modules: data.modules,
+      assessments: data.assessments,
+      flashcards: data.flashcards,
+      quizzes: data.quizzes,
+    });
+    const storedAuthor = JSON.stringify(data.author);
+    try {
+      localStorage.setItem(STORAGE_KEY, storedData);
+      localStorage.setItem(AUTHOR_KEY, storedAuthor);
+      localStorage.setItem(WELCOME_KEY, "true");
+      await replaceAllFiles(data.files);
+    } catch (error) {
+      try {
+        Object.entries(previousStorage).forEach(([key, value]) => {
+          if (value === null) localStorage.removeItem(key);
+          else localStorage.setItem(key, value);
+        });
+      } catch (rollbackError) {
+        throw new Error(`Restore failed and the previous browser data could not be fully recovered: ${rollbackError.message}`);
+      }
+      throw error;
+    }
+    setModules(data.modules);
+    setAssessments(data.assessments);
+    setFlashcards(data.flashcards);
+    setQuizzes(data.quizzes);
+    setAuthor(data.author);
+    setHasSeenWelcome(true);
+    setView("dashboard");
+  }
+
   const activeAssessments = assessments.filter((a) => a.status !== "marked");
   const grouped = { overdue: [], today: [], week: [], later: [] };
   activeAssessments.forEach((a) => {
@@ -851,6 +1153,13 @@ export default function App() {
       <div className="ap-shell">
         {(view === "dashboard" || view === "library" || view === "study" || view === "plan" || view === "welcome") && (
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginBottom: 16 }}>
+            <button
+              className="ap-iconbtn ghost"
+              onClick={() => setShowDataTools(true)}
+              style={{ padding: "8px 11px", fontSize: 13 }}
+            >
+              <Download size={14} /> Data &amp; calendar
+            </button>
             <button
               className="ap-iconbtn ghost"
               onClick={() => setShowInfoModal(true)}
@@ -941,6 +1250,7 @@ export default function App() {
           <ModuleView
             module={moduleMap[selectedModuleId]}
             assessments={assessments.filter((a) => a.moduleId === selectedModuleId)}
+            quizzes={quizzes.filter((quiz) => quiz.moduleId === selectedModuleId)}
             onBack={() => setView("dashboard")}
             onAdd={() => {
               setEditingAssessment(null);
@@ -948,6 +1258,8 @@ export default function App() {
             }}
             onUpdate={updateAssessment}
             onDeleteAssessment={deleteAssessment}
+            onSaveQuiz={(quiz) => saveQuiz({ ...quiz, moduleId: selectedModuleId })}
+            onDeleteQuiz={deleteQuiz}
             onDeleteModule={() => deleteModule(selectedModuleId)}
             onEditModule={() => {
               setEditingModule(moduleMap[selectedModuleId]);
@@ -1038,11 +1350,23 @@ export default function App() {
             modules={modules}
             assessments={assessments}
             flashcards={flashcards}
+            quizzes={quizzes}
             onClose={() => setShowInfoModal(false)}
             onEditAuthor={() => {
               setShowInfoModal(false);
               setShowAuthorModal(true);
             }}
+          />
+        )}
+        {showDataTools && (
+          <DataToolsModal
+            modules={modules}
+            assessments={assessments}
+            flashcards={flashcards}
+            quizzes={quizzes}
+            author={author}
+            onClose={() => setShowDataTools(false)}
+            onRestore={restoreBackup}
           />
         )}
       </div>
@@ -1061,6 +1385,13 @@ function heroStatus({ overdueCount, todayCount, hasModules }) {
   if (todayCount > 0)
     return { text: `${todayCount} due today. You've got this.`, belt: "Game day", tone: "#f4e0b3" };
   return { text: "Nothing urgent. Good time to get ahead.", belt: "On track", tone: "#e2eadf" };
+}
+
+function timeGreeting() {
+  const hour = new Date().getHours();
+  if (hour < 12) return "Good morning";
+  if (hour < 18) return "Good afternoon";
+  return "Good evening";
 }
 
 function HeroRing({ percent }) {
@@ -1407,6 +1738,11 @@ function AddModuleForm({ existing, onCancel, onSubmit }) {
       <h1 className="ap-title" style={{ marginBottom: 16 }}>
         {existing ? "Edit module" : "Add a module"}
       </h1>
+      {!existing && (
+        <p className="ap-card-sub" style={{ marginBottom: 14 }}>
+          Create a module for any subject or course. Your assessments, study cards, and quizzes stay organized here.
+        </p>
+      )}
       <form className="ap-form" onSubmit={submit}>
         <div className="ap-field">
           <label htmlFor="mod-name">Module name</label>
@@ -1522,7 +1858,22 @@ function badgeClassFor(urgency) {
   }[urgency];
 }
 
-function ModuleView({ module, assessments, onBack, onAdd, onUpdate, onDeleteAssessment, onDeleteModule, onEditModule, onEditAssessment }) {
+function ModuleView({
+  module,
+  assessments,
+  quizzes,
+  onBack,
+  onAdd,
+  onUpdate,
+  onDeleteAssessment,
+  onSaveQuiz,
+  onDeleteQuiz,
+  onDeleteModule,
+  onEditModule,
+  onEditAssessment,
+}) {
+  const [editingQuiz, setEditingQuiz] = useState(null);
+  const [activeQuiz, setActiveQuiz] = useState(null);
   const stats = moduleStats(assessments);
   const remainingWeight = Math.max(0, 100 - stats.weightMarked);
   const target = module.targetMark;
@@ -1533,6 +1884,10 @@ function ModuleView({ module, assessments, onBack, onAdd, onUpdate, onDeleteAsse
   const status = moduleStatus({ target, currentAvg: stats.currentAvg, neededOnRest });
 
   const sorted = [...assessments].sort((a, b) => (a.dueDate > b.dueDate ? 1 : -1));
+
+  if (activeQuiz) {
+    return <QuizSession quiz={activeQuiz} onBack={() => setActiveQuiz(null)} />;
+  }
 
   return (
     <div>
@@ -1681,6 +2036,313 @@ function ModuleView({ module, assessments, onBack, onAdd, onUpdate, onDeleteAsse
           );
         })
       )}
+
+      <div className="ap-header" style={{ marginTop: 28, marginBottom: 4 }}>
+        <p className="ap-section-title" style={{ margin: 0 }}>
+          <span className="dot" style={{ background: "var(--sage)" }} /> Quizzes
+        </p>
+        <button
+          className="ap-iconbtn ghost"
+          onClick={() => setEditingQuiz({ title: "", questions: [newQuizQuestion()] })}
+        >
+          <Plus size={16} /> Create quiz
+        </button>
+      </div>
+
+      {quizzes.length === 0 ? (
+        <div className="ap-empty ap-fade">
+          <b>No quizzes yet</b>
+          Create a quiz for {module.name} with your own questions and answers.
+        </div>
+      ) : (
+        quizzes.map((quiz) => (
+          <div className="ap-card" key={quiz.id} style={{ cursor: "default" }}>
+            <div className="ap-card-top">
+              <div>
+                <p className="ap-card-title">{quiz.title}</p>
+                <p className="ap-card-sub">{quiz.questions.length} multiple-choice question{quiz.questions.length === 1 ? "" : "s"}</p>
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+              <button className="ap-iconbtn" onClick={() => setActiveQuiz(quiz)}>
+                <Check size={15} /> Take quiz
+              </button>
+              <button className="ap-iconbtn ghost" onClick={() => setEditingQuiz(quiz)}>
+                <Edit size={14} /> Edit
+              </button>
+              <button className="ap-trash" onClick={() => onDeleteQuiz(quiz.id)} title={`Delete ${quiz.title}`}>
+                <Trash2 size={16} />
+              </button>
+            </div>
+          </div>
+        ))
+      )}
+
+      {editingQuiz && (
+        <QuizBuilderModal
+          moduleName={module.name}
+          quiz={editingQuiz}
+          onClose={() => setEditingQuiz(null)}
+          onSave={(quiz) => {
+            onSaveQuiz(quiz);
+            setEditingQuiz(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function QuizBuilderModal({ moduleName, quiz, onClose, onSave }) {
+  const [title, setTitle] = useState(quiz.title || "");
+  const [questions, setQuestions] = useState(
+    () => quiz.questions?.map((question) => ({ ...question, options: [...question.options] })) || [newQuizQuestion()]
+  );
+  const [error, setError] = useState("");
+
+  function updateQuestion(id, patch) {
+    setQuestions((current) => current.map((question) => (question.id === id ? { ...question, ...patch } : question)));
+  }
+
+  function updateOption(question, index, value) {
+    const options = [...question.options];
+    options[index] = value;
+    updateQuestion(question.id, { options });
+  }
+
+  function submit(event) {
+    event.preventDefault();
+    const cleanedQuestions = questions.map((question) => ({
+      ...question,
+      prompt: question.prompt.trim(),
+      options: question.options.map((option) => option.trim()),
+      explanation: question.explanation.trim(),
+    }));
+    if (!title.trim()) {
+      setError("Give your quiz a title.");
+      return;
+    }
+    if (
+      cleanedQuestions.some(
+        (question) =>
+          !question.prompt ||
+          question.options.length !== 4 ||
+          question.options.some((option) => !option) ||
+          !Number.isInteger(question.correctIndex) ||
+          question.correctIndex < 0 ||
+          question.correctIndex > 3
+      )
+    ) {
+      setError("Add a question, all four answer choices, and select the correct answer for each question.");
+      return;
+    }
+    onSave({ id: quiz.id, title: title.trim(), questions: cleanedQuestions });
+  }
+
+  return (
+    <div className="ap-modal-backdrop" onClick={onClose}>
+      <div className="ap-modal" onClick={(event) => event.stopPropagation()}>
+        <button className="ap-modal-close" onClick={onClose} aria-label="Close">
+          <X size={18} />
+        </button>
+        <p className="ap-eyebrow">{moduleName}</p>
+        <h1 className="ap-title" style={{ fontSize: 21, marginBottom: 14 }}>
+          {quiz.id ? "Edit quiz" : "Create a quiz"}
+        </h1>
+        <form onSubmit={submit}>
+          <div className="ap-field">
+            <label htmlFor="quiz-title">Quiz title</label>
+            <input id="quiz-title" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Chapter 1 revision" />
+          </div>
+
+          {questions.map((question, questionIndex) => (
+            <div className="ap-card" key={question.id} style={{ cursor: "default", padding: 12 }}>
+              <div className="ap-card-top">
+                <p className="ap-card-title">Question {questionIndex + 1}</p>
+                <button
+                  className="ap-trash"
+                  type="button"
+                  title="Remove question"
+                  aria-label={`Remove question ${questionIndex + 1}`}
+                  disabled={questions.length === 1}
+                  onClick={() => setQuestions((current) => current.filter((item) => item.id !== question.id))}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
+              <div className="ap-field">
+                <label htmlFor={`quiz-prompt-${question.id}`}>Question</label>
+                <textarea
+                  id={`quiz-prompt-${question.id}`}
+                  value={question.prompt}
+                  onChange={(event) => updateQuestion(question.id, { prompt: event.target.value })}
+                  placeholder="Write a question"
+                  rows={2}
+                />
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0 10px" }}>
+                {question.options.map((option, optionIndex) => (
+                  <div className="ap-field" key={optionIndex}>
+                    <label htmlFor={`quiz-option-${question.id}-${optionIndex}`}>Choice {String.fromCharCode(65 + optionIndex)}</label>
+                    <input
+                      id={`quiz-option-${question.id}-${optionIndex}`}
+                      value={option}
+                      onChange={(event) => updateOption(question, optionIndex, event.target.value)}
+                      placeholder={`Answer ${String.fromCharCode(65 + optionIndex)}`}
+                    />
+                  </div>
+                ))}
+              </div>
+              <div className="ap-field" style={{ marginBottom: 0 }}>
+                <label htmlFor={`quiz-correct-${question.id}`}>Correct answer</label>
+                <select
+                  id={`quiz-correct-${question.id}`}
+                  value={question.correctIndex}
+                  onChange={(event) => updateQuestion(question.id, { correctIndex: Number(event.target.value) })}
+                >
+                  {question.options.map((_, optionIndex) => (
+                    <option key={optionIndex} value={optionIndex}>
+                      Choice {String.fromCharCode(65 + optionIndex)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <details style={{ marginTop: 10 }}>
+                <summary style={{ color: "var(--dusk)", cursor: "pointer", fontSize: 13 }}>Add an explanation (optional)</summary>
+                <div className="ap-field" style={{ marginTop: 10, marginBottom: 0 }}>
+                  <label htmlFor={`quiz-explanation-${question.id}`}>Explanation</label>
+                  <textarea
+                    id={`quiz-explanation-${question.id}`}
+                    value={question.explanation}
+                    onChange={(event) => updateQuestion(question.id, { explanation: event.target.value })}
+                    placeholder="Explain why this answer is correct"
+                    rows={2}
+                  />
+                </div>
+              </details>
+            </div>
+          ))}
+
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+            <button
+              className="ap-iconbtn ghost"
+              type="button"
+              onClick={() => setQuestions((current) => [...current, newQuizQuestion()])}
+            >
+              <Plus size={15} /> Add question
+            </button>
+            <button className="ap-iconbtn" type="submit">
+              <Check size={15} /> Save quiz
+            </button>
+          </div>
+          {error && <p role="alert" style={{ color: "var(--brick)", fontSize: 13, marginTop: 12 }}>{error}</p>}
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function QuizSession({ quiz, onBack }) {
+  const [questionIndex, setQuestionIndex] = useState(0);
+  const [answers, setAnswers] = useState({});
+  const [submitted, setSubmitted] = useState(false);
+  const question = quiz.questions[questionIndex];
+  const score = quiz.questions.reduce(
+    (total, item) => total + (answers[item.id] === item.correctIndex ? 1 : 0),
+    0
+  );
+
+  if (submitted) {
+    const percent = Math.round((score / quiz.questions.length) * 100);
+    return (
+      <div>
+        <button className="ap-back" onClick={onBack}>
+          <ChevronLeft size={18} /> Back to {quiz.title}
+        </button>
+        <div className="ap-hero ap-fade">
+          <div className="ap-hero-inner">
+            <div>
+              <p className="ap-hero-eyebrow">Quiz complete</p>
+              <h1 className="ap-hero-title">{percent}%</h1>
+              <span className="ap-hero-belt">{score} of {quiz.questions.length} correct</span>
+            </div>
+          </div>
+        </div>
+        {quiz.questions.map((item, index) => {
+          const correct = answers[item.id] === item.correctIndex;
+          return (
+            <div className="ap-card" key={item.id} style={{ cursor: "default" }}>
+              <p className="ap-card-title">{index + 1}. {item.prompt}</p>
+              <p className="ap-card-sub" style={{ marginTop: 8, color: correct ? "var(--sage)" : "var(--brick)" }}>
+                {correct ? "Correct" : `Correct answer: ${item.options[item.correctIndex]}`}
+              </p>
+              {item.explanation && <p className="ap-card-sub" style={{ marginTop: 6 }}>{item.explanation}</p>}
+            </div>
+          );
+        })}
+        <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+          <button
+            className="ap-iconbtn"
+            onClick={() => {
+              setQuestionIndex(0);
+              setAnswers({});
+              setSubmitted(false);
+            }}
+          >
+            <RotateCcw size={15} /> Try again
+          </button>
+          <button className="ap-iconbtn ghost" onClick={onBack}>Back to module</button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <button className="ap-back" onClick={onBack}>
+        <ChevronLeft size={18} /> Back to module
+      </button>
+      <p className="ap-eyebrow">{quiz.title}</p>
+      <h1 className="ap-title" style={{ marginBottom: 12 }}>Question {questionIndex + 1} of {quiz.questions.length}</h1>
+      <div className="ap-gauge">
+        <div className="ap-gauge-fill" style={{ width: `${((questionIndex + 1) / quiz.questions.length) * 100}%`, background: "var(--dusk)" }} />
+      </div>
+      <div className="ap-card" style={{ cursor: "default", marginTop: 18 }}>
+        <p className="ap-card-title" style={{ fontSize: 17 }}>{question.prompt}</p>
+        <div style={{ display: "grid", gap: 8, marginTop: 14 }}>
+          {question.options.map((option, optionIndex) => (
+            <button
+              className={`ap-quiz-answer ${answers[question.id] === optionIndex ? "selected" : ""}`}
+              key={optionIndex}
+              onClick={() => setAnswers((current) => ({ ...current, [question.id]: optionIndex }))}
+            >
+              <strong style={{ marginRight: 8 }}>{String.fromCharCode(65 + optionIndex)}.</strong> {option}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginTop: 14 }}>
+        <button
+          className="ap-iconbtn ghost"
+          disabled={questionIndex === 0}
+          onClick={() => setQuestionIndex((current) => current - 1)}
+        >
+          <ChevronLeft size={15} /> Previous
+        </button>
+        {questionIndex < quiz.questions.length - 1 ? (
+          <button
+            className="ap-iconbtn"
+            disabled={answers[question.id] === undefined}
+            onClick={() => setQuestionIndex((current) => current + 1)}
+          >
+            Next <ChevronLeft size={15} style={{ transform: "rotate(180deg)" }} />
+          </button>
+        ) : (
+          <button className="ap-iconbtn" disabled={answers[question.id] === undefined} onClick={() => setSubmitted(true)}>
+            Finish quiz <Check size={15} />
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -2101,10 +2763,11 @@ function AuthorModal({ author, onClose, onSave }) {
   );
 }
 
-function AppInfoModal({ author, modules, assessments, flashcards, onClose, onEditAuthor }) {
+function AppInfoModal({ author, modules, assessments, flashcards, quizzes, onClose, onEditAuthor }) {
   const moduleCount = modules.length;
   const assessmentCount = assessments.length;
   const libraryCount = flashcards.length;
+  const quizCount = quizzes.length;
   const markedCount = assessments.filter((a) => a.status === "marked").length;
   const overdueCount = assessments.filter((a) => urgencyOf(a) === "overdue").length;
 
@@ -2132,6 +2795,10 @@ function AppInfoModal({ author, modules, assessments, flashcards, onClose, onEdi
             <p className="ap-card-title" style={{ margin: 0, fontSize: 15 }}>Flashcards</p>
             <p className="ap-card-sub">{libraryCount} cards in the study deck</p>
           </div>
+          <div className="ap-card" style={{ padding: 12 }}>
+            <p className="ap-card-title" style={{ margin: 0, fontSize: 15 }}>Quizzes</p>
+            <p className="ap-card-sub">{quizCount} custom quiz{quizCount === 1 ? "" : "zes"} across your modules</p>
+          </div>
         </div>
         <div className="ap-card" style={{ padding: 14, marginBottom: 14 }}>
           <p className="ap-card-title" style={{ margin: 0, fontSize: 15 }}>Built by</p>
@@ -2158,6 +2825,147 @@ function AppInfoModal({ author, modules, assessments, flashcards, onClose, onEdi
             Close
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function DataToolsModal({ modules, assessments, flashcards, quizzes, author, onClose, onRestore }) {
+  const fileInput = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const [error, setError] = useState(false);
+
+  async function exportBackup() {
+    setBusy(true);
+    setFeedback("");
+    setError(false);
+    try {
+      const files = await getAllFiles();
+      const serializedFiles = await Promise.all(
+        files.map(async ({ blob, ...metadata }) => {
+          if (!(blob instanceof Blob)) throw new Error(`Couldn't include "${metadata.name}" in the backup.`);
+          return { ...metadata, dataUrl: await blobToDataUrl(blob) };
+        })
+      );
+      const backup = {
+        format: BACKUP_FORMAT,
+        version: BACKUP_VERSION,
+        exportedAt: new Date().toISOString(),
+        data: { modules, assessments, flashcards, quizzes, files: serializedFiles, author },
+      };
+      downloadBlob(
+        new Blob([JSON.stringify(backup)], { type: "application/json" }),
+        `deadline-dojo-backup-${new Date().toISOString().slice(0, 10)}.json`
+      );
+      setFeedback(`Backup downloaded with ${modules.length} module${modules.length === 1 ? "" : "s"} and ${files.length} library file${files.length === 1 ? "" : "s"}.`);
+    } catch (e) {
+      setError(true);
+      setFeedback(e.message || "Couldn't create your backup.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function exportCalendar() {
+    setFeedback("");
+    setError(false);
+    const count = assessments.filter((item) => item.status !== "marked" && isValidDueDate(item.dueDate)).length;
+    if (!count) {
+      setError(true);
+      setFeedback("Add an unmarked assessment with a due date before exporting your calendar.");
+      return;
+    }
+    downloadBlob(
+      new Blob([createCalendarFile(assessments, modules)], { type: "text/calendar;charset=utf-8" }),
+      "deadline-dojo-deadlines.ics"
+    );
+    setFeedback(`Calendar file downloaded with ${count} deadline${count === 1 ? "" : "s"}.`);
+  }
+
+  async function importBackup(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setBusy(true);
+    setFeedback("");
+    setError(false);
+    try {
+      const data = validateBackup(JSON.parse(await file.text()));
+      const restoredFiles = data.files.map(({ dataUrl, ...metadata }) => ({
+        id: metadata.id,
+        moduleId: metadata.moduleId,
+        name: metadata.name,
+        kind: metadata.kind,
+        label: metadata.label,
+        mimeType: metadata.mimeType,
+        size: metadata.size,
+        uploadedAt: metadata.uploadedAt,
+        blob: dataUrlToBlob(dataUrl),
+      }));
+      const confirmed = window.confirm(
+        `Restore ${data.modules.length} module${data.modules.length === 1 ? "" : "s"}, ${data.assessments.length} assessment${data.assessments.length === 1 ? "" : "s"}, ${data.quizzes.length} quiz${data.quizzes.length === 1 ? "" : "zes"}, and ${restoredFiles.length} library file${restoredFiles.length === 1 ? "" : "s"}? This replaces the data on this device.`
+      );
+      if (!confirmed) return;
+      await onRestore({ ...data, files: restoredFiles });
+      setFeedback("Backup restored. Your planner is up to date.");
+    } catch (e) {
+      setError(true);
+      setFeedback(e.message || "Couldn't restore this backup.");
+    } finally {
+      event.target.value = "";
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="ap-modal-backdrop" onClick={busy ? undefined : onClose}>
+      <div className="ap-modal" onClick={(e) => e.stopPropagation()}>
+        <button className="ap-modal-close" onClick={onClose} aria-label="Close" disabled={busy}>
+          <X size={18} />
+        </button>
+        <p className="ap-eyebrow">Your data</p>
+        <h1 className="ap-title" style={{ marginBottom: 8 }}>Take it with you</h1>
+        <p className="ap-card-sub" style={{ lineHeight: 1.6, marginBottom: 18 }}>
+          Keep a portable copy of your planner, or add your deadlines to another calendar. No account or sync service required.
+        </p>
+
+        <div className="ap-card" style={{ padding: 14 }}>
+          <p className="ap-card-title" style={{ margin: "0 0 4px" }}>Full backup</p>
+          <p className="ap-card-sub" style={{ marginBottom: 12 }}>
+            Includes modules, assessments, quizzes, flashcards, profile details, and uploaded library files.
+          </p>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button className="ap-iconbtn" onClick={exportBackup} disabled={busy}>
+              <Download size={15} /> Download backup
+            </button>
+            <button className="ap-iconbtn ghost" onClick={() => fileInput.current?.click()} disabled={busy}>
+              <Upload size={15} /> Restore backup
+            </button>
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".json,application/json"
+              onChange={importBackup}
+              style={{ display: "none" }}
+            />
+          </div>
+        </div>
+
+        <div className="ap-card" style={{ padding: 14, marginTop: 12 }}>
+          <p className="ap-card-title" style={{ margin: "0 0 4px" }}>Calendar</p>
+          <p className="ap-card-sub" style={{ marginBottom: 12 }}>
+            Export unmarked assessment deadlines for Google, Apple, or Outlook Calendar.
+          </p>
+          <button className="ap-iconbtn ghost" onClick={exportCalendar} disabled={busy}>
+            <CalendarClock size={15} /> Download .ics calendar
+          </button>
+        </div>
+
+        {feedback && (
+          <p role={error ? "alert" : "status"} style={{ color: error ? "var(--brick)" : "var(--sage)", fontSize: 13, marginTop: 14 }}>
+            {feedback}
+          </p>
+        )}
       </div>
     </div>
   );

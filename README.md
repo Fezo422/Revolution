@@ -27,22 +27,28 @@ This outputs a static site to `dist/`, which you can deploy anywhere that serves
 
 ## How data is stored
 
-Everything is saved to the browser's `localStorage` — no account, no backend, works offline after the first load. This also means data is per-device: it won't sync between your phone and laptop yet (see Roadmap).
+Planner data is saved in the browser's `localStorage`, and library uploads are stored in IndexedDB. There is no account or backend, and the app works offline after the first load. Data is per-device and does not sync, so use **Data & calendar** to download a full JSON backup (including uploaded files) and restore it on another device.
 
 ## Features (v1)
 
-- Add modules with an optional target mark
-- Add assessments per module: title, type, due date, weight, status
+- Create modules for any subject or course, with an optional target mark
+- Add and edit assessments per module: title, type, due date, weight, status, and mark
 - Dashboard grouped by urgency: overdue / due today / this week / later
 - Mark calculator: current average + what you need on remaining work to hit your target
+- Seven-day study plan based on assessment deadlines and flashcards due for review
+- Create and take manual multiple-choice quizzes within each module
+- Flashcards with spaced repetition
+- Upload lecture notes and past papers to a module library
+- Full backup and restore, including quizzes and library uploads
+- Export unmarked assessment deadlines as an `.ics` calendar file
+- Installable PWA with offline support after the first load
 
 ## Roadmap ideas
 
 - Multi-device sync (would need a lightweight backend, e.g. Supabase)
 - Push/email reminders
-- .ics calendar export
-- Editing an assessment's title/date/weight after creation
-- PWA support ("Add to Home Screen")
+- Semester rollover and archive
+- Optional AI quiz generation from notes (requires a secure backend and model provider)
 
 ## Tech stack
 
